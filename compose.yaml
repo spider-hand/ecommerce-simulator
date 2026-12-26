@@ -12,12 +12,24 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./apps/commerce/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    configs:
+      - source: init-db
+        target: /docker-entrypoint-initdb.d/init-db.sql
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 2s
       timeout: 3s
       retries: 20
+
+configs:
+  init-db:
+    content: |
+      \getenv db COMMERCE_DB
+      \getenv role COMMERCE_USER
+      \getenv password COMMERCE_PASSWORD
+
+      CREATE ROLE :"role" LOGIN PASSWORD :'password';
+      CREATE DATABASE :"db" OWNER :"role";
 
 volumes:
   postgres-data:

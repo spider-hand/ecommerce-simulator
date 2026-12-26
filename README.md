@@ -6,7 +6,7 @@ A local online store simulator for exploring inventory and sales processing.
 
 ## Set up locally
 
-Use Node.js 24.24.0, pnpm 10.32.1, and Docker with Compose v2. If you use nvm, run `nvm install` from the repository root to select the version in [.nvmrc](.nvmrc).
+Use Node.js 24.24.0, pnpm 10.32.1, and Docker with Compose v2.23.1 or later. If you use nvm, run `nvm install` from the repository root to select the version in [.nvmrc](.nvmrc).
 
 The default ports are 5173 for the browser, 4000 for Commerce, and 5432 for PostgreSQL. To change them, copy [.env.example](.env.example) to `.env` in the repository root and edit the relevant ports before starting.
 
