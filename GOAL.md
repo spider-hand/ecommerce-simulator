@@ -28,12 +28,12 @@ Place controls across the top, inventory, orders, and details side by side, and 
 ## One run
 
 1. **Start.** Create a unique simulation ID. Load a fixed catalog, customer pool, and starting quantities. Begin with no orders or sales.
-2. **Observe.** The browser randomly selects customers, products, quantities, and purchase times within configured limits. Demand rises, peaks, then slows. Each confirmed order reduces stock and appears in the order list.
+2. **Observe.** The browser attempts the first purchase immediately, then waits a random interval between attempts. It randomly selects a customer, in-stock products, and quantities for each purchase. Each confirmed order reduces stock and appears in the order list.
 3. **Compare.** The stream total changes as events arrive. The batch total changes roughly every 30 seconds. The rolling figure can fall while cumulative revenue continues to rise.
-4. **Finish.** Stop generating orders, let outstanding work settle, and perform a final batch. Once the last sale leaves the window, rolling revenue and count reach zero. The two cumulative results should agree with confirmed orders.
+4. **Finish.** When all products sell out, stop generating orders, let outstanding work settle, and perform a final batch. Once the last sale leaves the window, rolling revenue and count reach zero. The two cumulative results should agree with confirmed orders.
 5. **Restart.** Repeat from the same initial inventory with a new ID and a new random sequence. No manual cleanup or infrastructure restart is required.
 
-Aim for 1–3 minutes per run, including final processing. Exact totals vary. Correctness is measured against the orders confirmed in that run.
+Aim for 1–3 minutes per run, including final processing. Order counts and timing vary. Selling the same inventory at fixed prices yields the same final revenue. Correctness is measured against the orders confirmed in that run.
 
 ### How to read the charts
 

@@ -112,25 +112,17 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 1.9 Generate purchase candidates and delays
 
-- Implement browser logic for choosing a random customer, distinct in-stock products, quantities, and the next delay. Keep selection and scheduling testable without sending requests.
+- Choose a random customer and 1–3 distinct in-stock products, capped by the number available. For each product, choose 1–5 units without exceeding observed stock. Return no candidate when all products are sold out.
+- Generate a random delay of 200–500 ms between attempts. Keep both functions independent of requests, timers, elapsed time, and attempt counts.
 
-**Initial tuning values.** Start with 200 customers, about 200 units per product, 1–3 products per order, 1–2 units per product, and at most 300 purchase attempts. Tune these values for legibility. Use deterministic clocks and random sources in tests only.
-
-| Elapsed time | Random delay between attempts |
-| --- | --- |
-| 0–30 seconds | 1–2 seconds |
-| 30–90 seconds | 0.2–0.8 seconds |
-| 90–110 seconds | 1–2 seconds |
-| From 110 seconds | Stop generating orders and finish pending work |
-
-**Verify.** With a controlled clock and random source, check the delay ranges on both sides of each boundary, the attempt limit, and the case where no stock remains. Confirm that no purchase contains duplicate products or exceeds the observed stock.
+**Verify.** Control the random source in tests. Check both delay bounds, distinct products, quantity limits, the last available unit, and sold-out inventory.
 
 ### 1.10 Run and finish an unattended simulation
 
-- Connect Start to the purchase generator and typed mutation. Use React state and timers to show status, elapsed time, and progress. Let Commerce decide whether a purchase succeeds when displayed stock is stale.
-- Stop scheduling attempts, settle outstanding requests, then close intake. Show actionable errors for API failures and never report unfinished work as successful.
+- Connect Start to the purchase generator and typed mutation. Attempt the first purchase immediately after loading the customer IDs and inventory. Apply a new random delay before each subsequent attempt. Let Commerce decide whether a purchase succeeds when displayed stock is stale.
+- Show status, elapsed time, and progress based on units sold. Continue until all products sell out, with no time or attempt limit. Settle outstanding requests, then close intake. Show actionable errors for API failures and never report unfinished work as successful.
 
-**Verify.** Run one demo unattended and compare confirmed orders with inventory changes. Hold a request open at the cutoff and check that no new attempts start and closure waits for it. Test failed closure and timer cleanup on unmount.
+**Verify.** Run one demo unattended and compare confirmed orders with inventory changes. Check that the first attempt has no delay. Hold a request open when inventory sells out and verify that no new attempts start and closure waits for it. Test failed closure and timer cleanup on unmount.
 
 ### 1.11 Restart without carrying over state
 
