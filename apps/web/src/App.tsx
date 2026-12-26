@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Dashboard } from './components/Dashboard'
+import { Header } from './components/Header'
 import { startSimulation } from './graphql/simulation'
 
 export function App() {
@@ -12,10 +13,7 @@ export function App() {
 
   return (
     <main>
-      <header>
-        <span className="logo" aria-hidden="true">✳</span>
-        <h1>Store simulator</h1>
-      </header>
+      {!start.data && <Header />}
 
       {start.data ? <Dashboard key={start.data.id} initial={start.data} /> : (
         <section className="intro">

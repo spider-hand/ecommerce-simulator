@@ -103,7 +103,7 @@ main:has(.dashboard) header {
 
 .dashboard {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 24px;
   margin: 24px 0;
   font-variant-numeric: tabular-nums;
@@ -180,27 +180,21 @@ meter::-moz-meter-bar { background: var(--teal); }
   font-variant-numeric: tabular-nums;
 }
 
-.panel-title, .total {
+.panel-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-.panel-title {
   flex-wrap: wrap;
   min-height: 44px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--hairline);
 }
 
-.panel-title span, .reference {
+.panel-title span {
   font-size: .8125rem;
   font-weight: 500;
   line-height: 1.4;
-}
-
-.panel-title span {
   padding: 4px 12px;
   border-radius: 9999px;
   background: var(--surface-card);
@@ -214,6 +208,9 @@ meter::-moz-meter-bar { background: var(--teal); }
 }
 
 .orders {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   overflow-y: auto;
   overflow-anchor: none;
   flex: 1 1 0px;
@@ -221,78 +218,23 @@ meter::-moz-meter-bar { background: var(--teal); }
   height: 0;
 }
 
-.orders button {
+.orders li:not(.empty) {
   display: grid;
   grid-template-columns: auto 1fr auto;
-  gap: 8px;
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  color: var(--ink);
-  margin: 0;
+  gap: 16px;
   padding: 12px 8px;
-  border-radius: 0;
   border-bottom: 1px solid var(--hairline-soft);
-  font: inherit;
-  outline-offset: -4px;
 }
 
-.orders b, .receipt th { font-weight: 600; }
-.orders button[aria-current=true] { background: var(--mint); }
-
-.detail button {
-  margin: 0;
-  height: 44px;
-  padding: 12px 20px;
-  font: 600 .875rem/1 Inter, sans-serif;
-}
-
-.receipt {
-  padding-top: 16px;
-}
-
-.receipt h3 {
-  font: 600 1rem/1.4 Inter, sans-serif;
-  letter-spacing: 0;
-}
-
-.detail time, .reference { color: var(--muted); }
-
-.reference {
-  margin-top: 4px;
-  overflow-wrap: anywhere;
-}
-
-.receipt table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 16px 0;
-  text-align: right;
-}
-
-.receipt th, .receipt td { padding: 4px 0; }
-.receipt th:first-child, .receipt td:first-child { text-align: left; }
-
-.total {
-  padding-top: 12px;
-  border-top: 1px solid var(--hairline);
-}
-
-.total strong {
-  font: 600 1.5rem/1.3 Inter, sans-serif;
-  letter-spacing: -.3px;
-}
-
-@media (width < 1024px) {
-  .dashboard { grid-template-columns: 1fr 1fr; }
-  .inventory { grid-column: 1 / -1; }
-  .inventory ul { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-  .panel { min-height: 400px; }
-}
+.orders b { font-weight: 600; }
 
 @media (width < 768px) {
   .intro { flex-direction: column-reverse; padding: 32px; }
   .intro img { width: 60%; }
   .dashboard { grid-template-columns: 1fr; }
   .orders { flex: auto; height: 320px; }
+}
+
+.simulation-status {
+  margin-left: auto;
 }

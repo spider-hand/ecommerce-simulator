@@ -35,15 +35,18 @@ fragment OrderSummary on Order {
   totalCents
 }
 
-query GetOrder($simulationId: ID!, $orderId: ID!) {
-  simulation(id: $simulationId) {
-    order(id: $orderId) {
-      ...OrderSummary
-      items {
-        productName
-        quantity
-        unitPriceCents
-      }
-    }
+query GetCustomerIds {
+  customerIds
+}
+
+mutation Purchase($input: PurchaseInput!) {
+  purchase(input: $input) {
+    id
+  }
+}
+
+mutation CloseSimulation($simulationId: ID!) {
+  closeSimulation(simulationId: $simulationId) {
+    ...DashboardSnapshot
   }
 }

@@ -1,21 +1,26 @@
 import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import * as autoPurchase from '../../src/hooks/useAutoPurchase'
+import { closeSimulation, getSimulation } from '../../src/graphql/simulation'
 import { App } from '../../src/App'
 import { client } from '../../src/graphql'
 import type { OrderSummaryFragment } from '../../src/graphql/operations.generated'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
-it('updates inventory and follows new purchases unless the reader pins an order', async () => {
-  // Start the real app against the isolated Commerce server.
+it('updates inventory and shows purchases newest first', async () => {
+  // Keep the three manual orders isolated from automatic purchases.
+  vi.spyOn(autoPurchase, 'useAutoPurchase').mockReturnValue({ phase: 'Running', error: '' })
   const cache = new QueryClient()
   render(createElement(QueryClientProvider, { client: cache }, createElement(App)))
   fireEvent.click(screen.getByText('Start'))
   const orders = within(await screen.findByRole('region', { name: 'Live orders' }))
-  const details = within(screen.getByRole('region', { name: 'Order details' }))
-  const simulationId = cache.getQueryCache().find({ queryKey: ['simulation'], exact: false })!.queryKey[1]
+  const simulationId = cache.getQueryCache().find({ queryKey: ['simulation'], exact: false })!.queryKey[1] as string
 
   async function buy(customerId: string, productId: string, quantity: number) {
     const input = { simulationId, customerId, requestKey: customerId, items: [{ productId, quantity }] }
@@ -29,26 +34,50 @@ it('updates inventory and follows new purchases unless the reader pins an order'
     return purchase
   }
 
-  // Observe two automatic updates, then pin the first purchase while a third arrives.
+  // Submit three purchases across polling intervals.
   const a = await buy('customer-001', 'keyboard', 1)
-  await details.findByText('ID ' + a.id)
   const b = await buy('customer-002', 'monitor', 2)
-  await details.findByText('ID ' + b.id)
-  fireEvent.click(orders.getByText(a.customerName))
-  await details.findByText('ID ' + a.id)
   const c = await buy('customer-003', 'mouse', 3)
 
-  // The summary and inventory advance independently of the pinned detail.
-  expect(orders.getAllByRole('button').map(row => row.querySelector('span')?.textContent))
-    .toEqual([c.customerName, b.customerName, a.customerName])
+  // Display the latest order first and deduct all three mice.
+  const rows = orders.getAllByRole('listitem')
+  expect(rows.map(row => row.querySelector('span')?.textContent)).toEqual([c.customerName, b.customerName, a.customerName])
+  expect(rows[0].textContent).toContain('$87.00')
   expect(screen.getByRole('meter', { name: 'Mouse stock' }).getAttribute('value')).toBe('197')
-  expect(details.getByText('ID ' + a.id)).toBeTruthy()
 
-  // Resume following and compare the receipt with the purchase and seeded catalog.
-  fireEvent.click(details.getByText('Back to latest'))
-  await details.findByText('ID ' + c.id)
-  expect(details.getByText(c.customerName)).toBeTruthy()
-  expect(details.getByText(new Date(c.confirmedAt).toLocaleString('en-GB'))).toBeTruthy()
-  expect(details.getAllByRole('cell').map(cell => cell.textContent)).toEqual(['Mouse', '3', '$29.00'])
-  expect(details.getByText('$' + (c.totalCents / 100).toFixed(2))).toBeTruthy()
+  await closeSimulation(simulationId)
 }, 20000)
+
+it('sells out and closes intake after all purchases settle', async () => {
+  // Use the real browser client, Commerce and seeded PostgreSQL inventory.
+  const cache = new QueryClient()
+  render(createElement(QueryClientProvider, { client: cache }, createElement(App)))
+
+  // Run unattended through the final close response.
+  fireEvent.click(screen.getByText('Start'))
+  await screen.findByText('Completed', {}, { timeout: 150000 })
+
+  // Reconcile every line of every confirmed order with the stock reduction.
+  const id = cache.getQueryCache().find({ queryKey: ['simulation'], exact: false })!.queryKey[1] as string
+  const run = await getSimulation(id, AbortSignal.timeout(5000))
+  expect(run.intakeStatus).toBe('CLOSED')
+
+  type Line = { productId: string; quantity: number }
+  const { simulation } = await client.request<{ simulation: { orders: { items: Line[] }[] } }>(
+    'query Reconcile($id: ID!) { simulation(id: $id) { orders { items { productId quantity } } } }',
+    { id },
+  )
+
+  const sold = new Map<string, number>()
+
+  for (const { items } of simulation.orders) {
+    for (const { productId, quantity } of items) {
+      sold.set(productId, (sold.get(productId) ?? 0) + quantity)
+    }
+  }
+
+  for (const { product, quantity } of run.inventory) {
+    expect(quantity).toBe(0)
+    expect(sold.get(product.id)).toBe(product.initialQuantity - quantity)
+  }
+}, 180000)

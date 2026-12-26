@@ -4,12 +4,10 @@ import { formatUsd } from '../utils/formatUsd'
 
 type Props = {
   orders: OrderSummaryFragment[]
-  activeId?: string
-  onSelect: (id: string) => void
 }
 
-export function OrderList({ orders, activeId, onSelect }: Props) {
-  const list = useRef<HTMLDivElement>(null)
+export function OrderList({ orders }: Props) {
+  const list = useRef<HTMLOListElement>(null)
   const previousFirst = useRef<Element | null>(null)
 
   useLayoutEffect(() => {
@@ -32,16 +30,16 @@ export function OrderList({ orders, activeId, onSelect }: Props) {
         <span>{orders.length}</span>
       </div>
 
-      <div className="orders" ref={list}>
-        {orders.length === 0 && <p className="empty">Waiting for the first order</p>}
+      <ol className="orders" ref={list}>
+        {orders.length === 0 && <li className="empty">Waiting for the first order</li>}
         {orders.map(order => (
-          <button key={order.id} aria-current={order.id === activeId} onClick={() => onSelect(order.id)}>
+          <li key={order.id}>
             <time dateTime={order.confirmedAt}>{new Date(order.confirmedAt).toLocaleTimeString('en-GB')}</time>
             <span>{order.customerName}</span>
             <b>{formatUsd(order.totalCents)}</b>
-          </button>
+          </li>
         ))}
-      </div>
+      </ol>
     </section>
   )
 }

@@ -138,7 +138,11 @@ test('purchase forwards the input and returns the saved confirmation', async t =
   assert.deepEqual(result.data.purchase, { ...order, confirmedAt: run.startedAt.toISOString() })
 })
 
-for (const error of [new PurchaseError('Insufficient stock'), new Error('unexpected')]) {
+for (const [error, code] of [
+  [new PurchaseError('Insufficient stock', 'INSUFFICIENT_STOCK'), 'INSUFFICIENT_STOCK'],
+  [new PurchaseError('Unknown product'), 'PURCHASE_REJECTED'],
+  [new Error('unexpected'), undefined],
+] as const) {
   test('purchase error handling for ' + error.message, async () => {
     // Simulate a rejection or an unexpected storage failure.
     const purchase = async (): Promise<never> => { throw error }
@@ -149,7 +153,7 @@ for (const error of [new PurchaseError('Insufficient stock'), new Error('unexpec
     // Only domain failures receive the public rejection code.
     assert.equal(result.data, null)
     assert.equal(result.errors[0].message, error.message)
-    assert.equal(result.errors[0].extensions?.code, error instanceof PurchaseError ? 'PURCHASE_REJECTED' : undefined)
+    assert.equal(result.errors[0].extensions?.code, code)
   })
 }
 

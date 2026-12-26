@@ -1,19 +1,22 @@
-import { useState } from 'react'
+import { Header } from './Header'
+import { useAutoPurchase } from '../hooks/useAutoPurchase'
 import { OrderList } from './OrderList'
-import { OrderDetail } from './OrderDetail'
 import type { DashboardSnapshotFragment } from '../graphql/operations.generated'
 import { useSimulation } from '../hooks/useSimulation'
 import { Inventory } from './Inventory'
 
 export function Dashboard({ initial }: { initial: DashboardSnapshotFragment }) {
   const { simulation, isGetSimulationError } = useSimulation(initial)
-
-  const [pinnedId, setPinnedId] = useState<string>()
-  const activeId = pinnedId ?? simulation.orders[0]?.id
+  const { phase, error } = useAutoPurchase(initial.id)
 
   return (
     <>
-      {isGetSimulationError && (
+      <Header>
+        <strong className="simulation-status" role="status">{phase}</strong>
+      </Header>
+
+      {error && <p role="alert">{error}</p>}
+      {!error && isGetSimulationError && (
         <p role="alert">Check Commerce and PostgreSQL. Retrying automatically.</p>
       )}
 
@@ -23,14 +26,7 @@ export function Dashboard({ initial }: { initial: DashboardSnapshotFragment }) {
           <Inventory items={simulation.inventory} />
         </section>
 
-        <OrderList orders={simulation.orders} activeId={activeId} onSelect={setPinnedId} />
-
-        <OrderDetail
-          simulationId={simulation.id}
-          orderId={activeId}
-          pinned={!!pinnedId}
-          onResume={() => setPinnedId(undefined)}
-        />
+        <OrderList orders={simulation.orders} />
       </div>
     </>
   )

@@ -65,7 +65,7 @@ export function orderResolvers(orders: OrderService) {
         } catch (error) {
           if (!(error instanceof PurchaseError)) throw error
 
-          throw new GraphQLError(error.message, { extensions: { code: 'PURCHASE_REJECTED' } })
+          throw new GraphQLError(error.message, { extensions: { code: error.code } })
         }
       },
     },

@@ -89,7 +89,7 @@ export function orderRepository(db: NodePgDatabase) {
         const lines = stock.map(({ productId, available, unitPriceCents }) => {
           const quantity = quantities.get(productId)!
 
-          if (quantity > available) throw new PurchaseError('Insufficient stock')
+          if (quantity > available) throw new PurchaseError('Insufficient stock', 'INSUFFICIENT_STOCK')
 
           return { productId, quantity, unitPriceCents }
         })

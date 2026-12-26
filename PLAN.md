@@ -103,12 +103,12 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 **Verify.** Create orders through the mutation in integration tests. Check ordering, customer, timestamps, quantities, saved unit prices, and totals. Confirm that another run cannot list or retrieve those orders, even with a known order ID.
 
-### 1.8 Show live orders and inline order details
+### 1.8 Show live orders
 
-- Poll inventory and order summaries together. Show time, customer, and total. Preserve the scroll position when reading history. Fetch details separately for the latest order or the order pinned in React state.
+- Poll inventory and order summaries together. Show time, customer, and total. Preserve the scroll position when reading history.
 - Teach the GraphQL concepts used in the code and tests, from schema and execution to errors, batching, code generation, and client caching. Compare list and detail operations in `docs/en/graphql.md` and `docs/ja/graphql.md`. Link to their implementations and tests.
 
-**Verify.** Submit purchases from a test through GraphQL. Check that the list updates newest first and inventory falls. Select a row and verify its ID, timestamp, customer, products, quantities, unit prices, and total. Confirm new orders leave pinned details unchanged. Resume following the latest order.
+**Verify.** Submit purchases from a test through GraphQL. Check that the list updates newest first and inventory falls. Check that incoming orders preserve the reading position while browsing history.
 
 ### 1.9 Generate purchase candidates and delays
 
@@ -120,22 +120,22 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 ### 1.10 Run and finish an unattended simulation
 
 - Connect Start to the purchase generator and typed mutation. Attempt the first purchase immediately after loading the customer IDs and inventory. Apply a new random delay before each subsequent attempt. Let Commerce decide whether a purchase succeeds when displayed stock is stale.
-- Show status, elapsed time, and progress based on units sold. Continue until all products sell out, with no time or attempt limit. Settle outstanding requests, then close intake. Show actionable errors for API failures and never report unfinished work as successful.
+- Show the run status in the header. Continue until all products sell out, with no time or attempt limit. Settle outstanding requests, then close intake. Show actionable errors for API failures and never report unfinished work as successful.
 
 **Verify.** Run one demo unattended and compare confirmed orders with inventory changes. Check that the first attempt has no delay. Hold a request open when inventory sells out and verify that no new attempts start and closure waits for it. Test failed closure and timer cleanup on unmount.
 
 ### 1.11 Restart without carrying over state
 
-- Wire Restart to a new simulation ID and a fresh random sequence. Reset progress, order selection, and run-specific views. Cancel old timers and ignore late responses from the previous run.
+- Wire Restart to a new simulation ID and a fresh random sequence. Reset run-specific views. Cancel old timers and ignore late responses from the previous run.
 
-**Verify.** Restart without resetting infrastructure. Check initial stock, empty history, and an empty detail section before the first new purchase. Deliver a delayed response from the first run and verify that it cannot change the second run or trigger extra purchases.
+**Verify.** Restart without resetting infrastructure. Check initial stock and empty history before the first new purchase. Deliver a delayed response from the first run and verify that it cannot change the second run or trigger extra purchases.
 
 ### 1.12 Verify two consecutive demos from a clean checkout
 
 - Check both READMEs and the guide index for working links. Verify installation, database startup, migration, seeding, application startup, and shutdown from the READMEs. Record code generation, test, type check, and build results in the PR.
 - Review the GraphQL and data consistency guides in both languages against the working code and tests.
 
-**Verify.** Follow each language's instructions from a clean checkout. Run two consecutive demos without manual data changes or service restarts. For each product in each run, confirm that starting stock minus confirmed quantities equals remaining stock. Check fresh stock and empty history on restart. At the target desktop viewport, verify that only the order list scrolls and that details follow the latest order or stay pinned.
+**Verify.** Follow each language's instructions from a clean checkout. Run two consecutive demos without manual data changes or service restarts. For each product in each run, confirm that starting stock minus confirmed quantities equals remaining stock. Check fresh stock and empty history on restart. At the target desktop viewport, verify that only the order list scrolls.
 
 ## Step 2 — Microservices and API contracts
 
@@ -195,7 +195,7 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 - Exercise the complete path with PostgreSQL, Kafka, and PyFlink. Stop generating purchases, settle in-flight requests, close order intake, take the final batch, and verify outbox delivery, unique stream counts, revenue, and window expiry before declaring success. Use a bounded wait with a clear error if processing stalls.
 - Restart without clearing Kafka, dropping databases, or restarting Flink. Check that old state cannot affect new stock, orders, charts, or completion. Document local cleanup separately.
-- Check the dashboard at the documented desktop viewport. Verify internal order scrolling, order selection and automatic updates, readable chart labels, and the absence of page scrolling. Keep the final charts visible.
+- Check the dashboard at the documented desktop viewport. Verify internal order scrolling, automatic order updates, readable chart labels, and the absence of page scrolling. Keep the final charts visible.
 - Update both READMEs and the guide index. Document startup order, migrations, seeding, code generation, testing, and shutdown. Validate the instructions from a clean checkout.
 
 **Verify.** Complete the checklist in GOAL.md, including two consecutive runs and the 1–3 minute target. Record any limitations in the relevant guides.

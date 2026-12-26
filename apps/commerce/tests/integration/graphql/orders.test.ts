@@ -36,7 +36,8 @@ test('GraphQL orders', async t => {
     const result = response.json()
 
     if (result.errors) {
-      assert.equal(result.errors[0].extensions.code, 'PURCHASE_REJECTED')
+      const expected = result.errors[0].message === 'Insufficient stock' ? 'INSUFFICIENT_STOCK' : 'PURCHASE_REJECTED'
+      assert.equal(result.errors[0].extensions.code, expected)
 
       throw new Error(result.errors[0].message)
     }

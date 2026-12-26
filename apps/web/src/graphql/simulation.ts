@@ -1,5 +1,12 @@
 import { client } from './index'
-import { GetOrderDocument, GetSimulationDocument, StartSimulationDocument } from './operations.generated'
+import {
+  CloseSimulationDocument,
+  GetCustomerIdsDocument,
+  GetSimulationDocument,
+  PurchaseDocument,
+  StartSimulationDocument,
+  type PurchaseInput,
+} from './operations.generated'
 
 export async function startSimulation() {
   const result = await client.request({
@@ -20,12 +27,31 @@ export async function getSimulation(id: string, signal: AbortSignal) {
   return result.simulation
 }
 
-export async function getOrder(simulationId: string, orderId: string, signal: AbortSignal) {
+export async function getCustomerIds() {
   const result = await client.request({
-    document: GetOrderDocument,
-    variables: { simulationId, orderId },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    document: GetCustomerIdsDocument,
+    signal: AbortSignal.timeout(5000),
   })
 
-  return result.simulation.order
+  return result.customerIds
+}
+
+export async function purchase(input: PurchaseInput) {
+  const result = await client.request({
+    document: PurchaseDocument,
+    variables: { input },
+    signal: AbortSignal.timeout(5000),
+  })
+
+  return result.purchase
+}
+
+export async function closeSimulation(simulationId: string) {
+  const result = await client.request({
+    document: CloseSimulationDocument,
+    variables: { simulationId },
+    signal: AbortSignal.timeout(5000),
+  })
+
+  return result.closeSimulation
 }

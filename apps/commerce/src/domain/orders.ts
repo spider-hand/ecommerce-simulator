@@ -5,7 +5,14 @@ export type OrderRequest = {
   items: readonly { productId: string; quantity: number }[]
 }
 
-export class PurchaseError extends Error {}
+export class PurchaseError extends Error {
+  readonly code: 'PURCHASE_REJECTED' | 'INSUFFICIENT_STOCK'
+
+  constructor(message: string, code: PurchaseError['code'] = 'PURCHASE_REJECTED') {
+    super(message)
+    this.code = code
+  }
+}
 
 export function orderQuantities(items: OrderRequest['items']) {
   if (!items.length) throw new PurchaseError('Empty order')

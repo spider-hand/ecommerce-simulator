@@ -292,5 +292,5 @@ GraphQL Code Generator はスキーマと操作文から変数型と結果型を
 
 - **選択と取得コスト**　[注文のリゾルバー](../../apps/commerce/src/graphql/orders.ts)と[単体テスト](../../apps/commerce/tests/unit/graphql/schema.test.ts)で、`id` と `totalCents` だけを選ぶ場合と、顧客名と明細も選ぶ場合の呼び出し回数を比較できます。
 - **エラーの伝播**　[注文](../../apps/commerce/src/graphql/orders.graphql)と[シミュレーション](../../apps/commerce/src/graphql/simulations.graphql)の型から、`orders(limit: -1)` が在庫にも影響する理由を追えます。負数は Int として有効ですが、リゾルバーが拒否します。
-- **一覧と明細**　[操作文](../../apps/web/src/graphql/simulation.graphql)では在庫と全注文の概要をまとめ、明細だけを分けています。[一覧](../../apps/web/src/hooks/useSimulation.ts)は毎秒更新し、[明細](../../apps/web/src/hooks/useOrder.ts)は実行 ID と注文 ID ごとに再利用します。[統合テスト](../../apps/web/tests/integration/App.test.ts)では一覧だけが進む場面を確認できます。
+- **一覧と明細**　[注文一覧](../../apps/web/src/graphql/simulation.graphql)と[注文1件のクエリ](../../apps/commerce/tests/integration/graphql/orders.test.ts)を比べてみましょう。一覧に `items` を含めると、[ポーリング](../../apps/web/src/hooks/useSimulation.ts)のたびに過去の注文の明細まで再送されます。明細を必要なときだけ取得すれば、追加の通信は発生しますが、毎回の応答は小さくなります。
 - **書き込みの整合性**　購入の再送時に同じ注文を返す仕組みは[トランザクションと再送制御](data-consistency.md)で扱います。

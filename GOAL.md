@@ -16,14 +16,13 @@ Design a compact dashboard from scratch. Choose five products and provide a smal
 
 | Area | What it shows |
 | --- | --- |
-| Simulation control | Start or Restart, run status, elapsed time, and progress |
+| Simulation control | Start or Restart and run status |
 | Inventory | Five products with images, prices, available quantities, and stock bars |
 | Live orders | Newest orders first, with time, customer, and total. Keep the current row in view as orders arrive when browsing history. |
-| Order details | Show the latest order ID, timestamp, customer, products, quantities, unit prices, and total. Select a row to pin it. Back to latest resumes automatic updates. |
 | Sales analytics | Cumulative revenue, order count, and last update for both methods. Overlay the stream line and the stepped batch line on one chart. |
 | Real-time sales | Revenue and order count over the last 10 seconds, plus a rolling revenue chart updated every second |
 
-Place controls across the top, inventory, orders, and details side by side, and the two sales views below them. Keep the final charts visible after completion.
+Place controls across the top, inventory and live orders side by side, and the two sales views below them. Keep the final charts visible after completion.
 
 ## One run
 
@@ -64,7 +63,7 @@ Use the dashboard to compare outcomes. Use English and Japanese guides, code lin
 ## Definition of done
 
 - [ ] A new reader can follow the English or Japanese README to start the local system and complete a demo without editing data.
-- [ ] Start runs the full simulation unattended. The dashboard fits the target desktop viewport and order details follow, pin, and resume.
+- [ ] Start runs the full simulation unattended. The dashboard fits the target desktop viewport and the order list preserves the reading position as new orders arrive.
 - [ ] Confirmed quantities explain all stock changes. Inventory stays nonnegative, and retries do not create extra orders.
 - [ ] The batch and stream charts visibly update at different rates. The rolling chart reflects the last 10 seconds even when demand stops.
 - [ ] Final cumulative counts and revenue from both paths match Commerce for the same simulation. Failures or unfinished work cannot appear as a successful run.
