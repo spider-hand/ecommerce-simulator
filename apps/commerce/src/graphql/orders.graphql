@@ -14,11 +14,26 @@ type Order {
   id: ID!
   simulationId: ID!
   customerId: ID!
+  customerName: String!
   confirmedAt: DateTime!
   totalCents: Int!
+  items: [OrderItem!]!
 }
 
 extend type Mutation {
   """Reuse a key only for retries. Within a simulation the first confirmed order wins."""
   purchase(input: PurchaseInput!): Order!
+}
+
+type OrderItem {
+  productId: ID!
+  productName: String!
+  quantity: Int!
+  unitPriceCents: Int!
+}
+
+extend type Simulation {
+  """Newest first. Omit limit for all orders, or supply a nonnegative count."""
+  orders(limit: Int): [Order!]!
+  order(id: ID!): Order!
 }

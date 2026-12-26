@@ -3,6 +3,7 @@ import Fastify from 'fastify'
 import { createYoga } from 'graphql-yoga'
 import { Pool } from 'pg'
 import { databaseConfig } from './db/connection.ts'
+import { orderLoaders } from './graphql/orders.ts'
 import { commerceSchema } from './graphql/schema.ts'
 import { customerIds } from './repository/customers.ts'
 import { orderRepository } from './repository/orders.ts'
@@ -24,6 +25,7 @@ export function createApp(webPort = 5173, db?: NodePgDatabase) {
 
   const yoga = createYoga({
     cors: { origin: ['http://localhost:' + webPort] },
+    context: () => ({ loaders: orderLoaders(orders) }),
     schema: commerceSchema(simulations, () => customerIds(db), orders),
   })
 

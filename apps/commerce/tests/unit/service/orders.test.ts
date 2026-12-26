@@ -2,6 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { orderService } from '../../../src/service/orders.ts'
 
+const reads = {
+  customerNames: async () => assert.fail('unexpected customer names'),
+  items: async () => assert.fail('unexpected items'),
+  list: async () => assert.fail('unexpected list'),
+  find: async () => assert.fail('unexpected find'),
+}
+
 const item = { productId: 'mouse', quantity: 2 }
 const request = {
   simulationId: 'run-1',
@@ -16,7 +23,7 @@ test('purchase commits a valid order once', async t => {
   const commit = t.mock.fn(async () => order)
 
   // Submit both products together.
-  const result = await orderService({ commit }).purchase(request)
+  const result = await orderService({ ...reads, commit }).purchase(request)
 
   // Return the original confirmation for a single transaction.
   assert.equal(result, order)
@@ -29,7 +36,7 @@ test('purchase rejects a blank key', async t => {
   const commit = t.mock.fn(async (): Promise<never> => assert.fail('unexpected commit'))
 
   // Submit a whitespace-only key.
-  const result = orderService({ commit }).purchase({ ...request, requestKey: ' ' })
+  const result = orderService({ ...reads, commit }).purchase({ ...request, requestKey: ' ' })
 
   // Reject before starting the transaction.
   await assert.rejects(result, /Missing request key/)

@@ -4,6 +4,7 @@ import { graphql } from 'graphql'
 import { PurchaseError } from '../../../src/domain/orders.ts'
 import type { OrderService } from '../../../src/service/orders.ts'
 import type { SimulationService } from '../../../src/service/simulations.ts'
+import { orderLoaders } from '../../../src/graphql/orders.ts'
 import { commerceSchema } from '../../../src/graphql/schema.ts'
 
 const run = { id: 'run-1', startedAt: new Date('2026-01-01T00:00:00Z'), closedAt: null }
@@ -13,17 +14,26 @@ async function execute(
   source: string,
   overrides: Partial<SimulationService>,
   customerIds = async (): Promise<string[]> => [],
-  orders: OrderService = { purchase: async () => assert.fail('unexpected purchase') },
+  orders: Partial<OrderService> = {},
 ) {
+  const service = {
+    purchase: async () => assert.fail('unexpected purchase'),
+    customerNames: async () => assert.fail('unexpected customer names'),
+    items: async () => assert.fail('unexpected items'),
+    list: async () => assert.fail('unexpected list'),
+    find: async () => assert.fail('unexpected find'),
+    ...orders,
+  }
+
   const schema = commerceSchema({
     start: async () => run,
     close: async () => undefined,
     find: async () => undefined,
     inventory: async () => [],
     ...overrides,
-  }, customerIds, orders)
+  }, customerIds, service)
 
-  const result = await graphql({ schema, source })
+  const result = await graphql({ schema, source, contextValue: { loaders: orderLoaders(service) } })
 
   // Compare the JSON shape seen by clients, independent of GraphQL object prototypes.
   return JSON.parse(JSON.stringify(result))
@@ -142,3 +152,111 @@ for (const error of [new PurchaseError('Insufficient stock'), new Error('unexpec
     assert.equal(result.errors[0].extensions?.code, error instanceof PurchaseError ? 'PURCHASE_REJECTED' : undefined)
   })
 }
+
+test('orders forwards the optional count and scopes every list to its parent', async t => {
+  // Provide an empty list for every request.
+  const list = t.mock.fn(async (_runId: string, _limit?: number) => [])
+
+  // Request all summaries and two explicit limits without loading details.
+  const result = await execute(`{ simulation(id: "run-1") {
+    orders { id }
+    recent: orders(limit: 20) { id }
+    empty: orders(limit: 0) { id }
+  } }`, { find: async () => run }, undefined, { list })
+
+  // Preserve zero and distinguish it from an omitted limit.
+  assert.deepEqual(list.mock.calls.map(call => call.arguments), [
+    [run.id, undefined], [run.id, 20], [run.id, 0],
+  ])
+  assert.deepEqual(result.data.simulation, { orders: [], recent: [], empty: [] })
+})
+
+test('orders rejects a negative limit before reading orders', async t => {
+  // Track calls to the order service.
+  const list = t.mock.fn(async () => [])
+
+  // Supply a negative count.
+  const result = await execute('{ simulation(id: "run-1") { orders(limit: -1) { id } } }',
+    { find: async () => run }, undefined, { list })
+
+  // Reject the input without performing an unrestricted read.
+  assert.equal(result.errors[0].extensions.code, 'BAD_USER_INPUT')
+  assert.equal(list.mock.callCount(), 0)
+})
+
+const detail = '{ simulation(id: "run-1") { order(id: "order-1") { id items { quantity } } } }'
+
+test('order looks up the requested ID within the parent simulation', async t => {
+  // Provide a saved order with one line.
+  const find = t.mock.fn(async (_simulationId: string, _id: string) => ({
+    id: 'order-1', customerId: 'customer-001', simulationId: run.id, requestKey: 'key',
+    confirmedAt: run.startedAt, totalCents: 5800,
+  }))
+  const items = async () => [{
+    orderId: 'order-1', productId: 'mouse', productName: 'Mouse', quantity: 2, unitPriceCents: 2900,
+  }]
+
+  // Select an order and its quantity.
+  const result = await execute(detail, { find: async () => run }, undefined, { find, items })
+
+  // Verify both keys and the nested response.
+  assert.deepEqual(find.mock.calls[0].arguments, [run.id, 'order-1'])
+  assert.deepEqual(result.data.simulation.order, { id: 'order-1', items: [{ quantity: 2 }] })
+})
+
+test('order reports a missing order in an existing simulation', async () => {
+  // Only the simulation exists.
+  const find = async () => undefined
+
+  // Request the absent order.
+  const result = await execute(detail, { find: async () => run }, undefined, { find })
+
+  // Distinguish the missing order from a missing simulation.
+  assert.equal(result.errors[0].extensions.code, 'ORDER_NOT_FOUND')
+})
+
+test('orders skips customer and item lookups when only order columns are selected', async () => {
+  // The default doubles fail on any additional lookup.
+  const list = async () => [{
+    id: 'a', simulationId: run.id, customerId: 'one', requestKey: 'key-a',
+    confirmedAt: run.startedAt, totalCents: 100,
+  }]
+
+  // Select two stored columns.
+  const result = await execute('{ simulation(id: "run-1") { orders { id totalCents } } }',
+    { find: async () => run }, undefined, { list })
+
+  // Return the order without accessing related tables.
+  assert.deepEqual(result, { data: { simulation: { orders: [{ id: 'a', totalCents: 100 }] } } })
+})
+
+test('Order batches related fields and matches unordered rows to their parents', async t => {
+  // Two orders share a customer. Storage returns rows in a different order.
+  const header = { simulationId: run.id, confirmedAt: run.startedAt, totalCents: 100 }
+  const list = async () => [
+    { ...header, id: 'a', requestKey: 'key-a', customerId: 'one' },
+    { ...header, id: 'b', requestKey: 'key-b', customerId: 'two' },
+    { ...header, id: 'c', requestKey: 'key-c', customerId: 'one' },
+  ]
+  const customerNames = t.mock.fn(async (_ids: readonly string[]) => [
+    { id: 'two', name: 'Bo' }, { id: 'one', name: 'Ari' },
+  ])
+  const items = t.mock.fn(async (_ids: readonly string[]) => ['c', 'a', 'b'].map(orderId => ({
+    orderId, productId: 'product-' + orderId, productName: 'Product', quantity: 1, unitPriceCents: 100,
+  })))
+
+  // Use a fragment shared by any field returning Order.
+  const result = await execute(`
+    fragment Fields on Order { customerName items { productId } }
+    query { simulation(id: "run-1") { orders { ...Fields } } }
+  `, { find: async () => run }, undefined, { list, customerNames, items })
+
+  // Fetch each relation once and preserve the original order.
+  assert.deepEqual(customerNames.mock.calls.map(call => call.arguments), [[['one', 'two']]])
+  assert.deepEqual(items.mock.calls.map(call => call.arguments), [[['a', 'b', 'c']]])
+  assert.deepEqual(result.data.simulation.orders, [
+    { customerName: 'Ari', items: [{ productId: 'product-a' }] },
+    { customerName: 'Bo', items: [{ productId: 'product-b' }] },
+    { customerName: 'Ari', items: [{ productId: 'product-c' }] },
+  ])
+})

@@ -1,13 +1,48 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { customers, inventory, orderItems, orders, products, simulations } from '../db/schema.ts'
 import { orderQuantities, PurchaseError, type OrderRequest } from '../domain/orders.ts'
-import { simulationIdPattern } from './simulations.ts'
+import { uuidPattern } from '../utils/uuid.ts'
 
 export function orderRepository(db: NodePgDatabase) {
   return {
+    async list(simulationId: string, limit?: number) {
+      const query = db.select().from(orders)
+        .where(eq(orders.simulationId, simulationId))
+        .orderBy(desc(orders.confirmedAt), desc(orders.id))
+
+      return limit === undefined ? query : query.limit(limit)
+    },
+
+    async find(simulationId: string, id: string) {
+      if (!uuidPattern.test(id)) return undefined
+
+      const [order] = await db.select().from(orders)
+        .where(and(eq(orders.simulationId, simulationId), eq(orders.id, id)))
+
+      return order
+    },
+
+    async customerNames(ids: readonly string[]) {
+      return db.select({ id: customers.id, name: customers.name }).from(customers)
+        .where(inArray(customers.id, ids))
+    },
+
+    async items(orderIds: readonly string[]) {
+      return db.select({
+        orderId: orderItems.orderId,
+        productId: orderItems.productId,
+        productName: products.name,
+        quantity: orderItems.quantity,
+        unitPriceCents: orderItems.unitPriceCents,
+      }).from(orderItems)
+        .innerJoin(products, eq(products.id, orderItems.productId))
+        .where(inArray(orderItems.orderId, orderIds))
+        .orderBy(orderItems.productId)
+    },
+
     async commit({ simulationId, customerId, requestKey, items }: OrderRequest) {
-      if (!simulationIdPattern.test(simulationId)) throw new PurchaseError('Simulation is not open')
+      if (!uuidPattern.test(simulationId)) throw new PurchaseError('Simulation is not open')
 
       return db.transaction(async tx => {
         // Canonicalize the UUID before hashing. A hash collision only makes unrelated requests wait.

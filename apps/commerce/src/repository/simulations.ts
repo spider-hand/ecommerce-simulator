@@ -1,15 +1,14 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { inventory, products, simulations } from '../db/schema.ts'
+import { uuidPattern } from '../utils/uuid.ts'
 
 export type Simulation = typeof simulations.$inferSelect
-
-export const simulationIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
 
 export function simulationRepository(db: NodePgDatabase) {
   return {
     async find(id: string): Promise<Simulation | undefined> {
-      if (!simulationIdPattern.test(id)) return undefined
+      if (!uuidPattern.test(id)) return undefined
 
       const [run] = await db.select().from(simulations).where(eq(simulations.id, id))
 
@@ -42,7 +41,7 @@ export function simulationRepository(db: NodePgDatabase) {
     },
 
     async closeOpen(id: string): Promise<Simulation | undefined> {
-      if (!simulationIdPattern.test(id)) return undefined
+      if (!uuidPattern.test(id)) return undefined
 
       const [closed] = await db.update(simulations)
         .set({ closedAt: sql`clock_timestamp()` })

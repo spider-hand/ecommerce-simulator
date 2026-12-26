@@ -9,7 +9,7 @@ import type { OrderRequest } from '../../../src/domain/orders.ts'
 import { simulationRepository } from '../../../src/repository/simulations.ts'
 import { startPostgres } from '../postgres.ts'
 
-test('GraphQL purchases', async t => {
+test('GraphQL orders', async t => {
   // Use the real migrations, catalog and independent connections for competing operations.
   const { client, run } = await startPostgres(t)
 
@@ -42,6 +42,17 @@ test('GraphQL purchases', async t => {
     }
 
     return result.data.purchase
+  }
+
+  async function queryRun(simulationId: string, fields: string) {
+    const query = `query Read($id: ID!) { simulation(id: $id) { ${fields} } }`
+    const response = await app.inject({
+      method: 'POST', url: '/graphql', payload: { query, variables: { id: simulationId } },
+    })
+
+    assert.equal(response.statusCode, 200)
+
+    return response.json()
   }
 
   async function start() {
@@ -184,5 +195,69 @@ test('GraphQL purchases', async t => {
 
     // No purchase data or inventory changes survive.
     assert.deepEqual(await snapshot(), before)
+  })
+
+  await t.test('another run cannot list or retrieve a known order', async () => {
+    // Confirm an order and move to a fresh simulation.
+    const request = await start()
+    const order = await purchase(request)
+    await simulations.closeOpen(request.simulationId)
+    const next = await start()
+
+    // Query the new run with a foreign ID, an unknown ID and malformed input.
+    const list = await queryRun(next.simulationId, 'orders { id }')
+    const results = await Promise.all([order.id, randomUUID(), 'invalid'].map(id =>
+      queryRun(next.simulationId, `order(id: "${id}") { id }`),
+    ))
+
+    // No previous orders appear, and no error reveals whether an ID exists elsewhere.
+    assert.deepEqual(list, { data: { simulation: { orders: [] } } })
+
+    for (const result of results) {
+      assert.equal(result.errors[0].extensions.code, 'ORDER_NOT_FOUND')
+      assert.equal(result.data, null)
+    }
+  })
+
+  await t.test('lists newest first and reads confirmed prices after a catalog change', async () => {
+    // Buy for two customers, close the run and change the current mouse price.
+    const request = await start()
+    const first = await purchase(request)
+    const last = await purchase({ ...request, requestKey: 'key-2', customerId: 'customer-002' })
+
+    await simulations.closeOpen(request.simulationId)
+    await client.query("UPDATE products SET unit_price_cents = 4000 WHERE id = 'mouse'")
+
+    // Read both list variants and the older order from the closed run.
+    const fields = 'id confirmedAt customerId customerName totalCents'
+    const result = await queryRun(request.simulationId, `
+      orders { ${fields} }
+      newest: orders(limit: 1) { id }
+      none: orders(limit: 0) { id }
+      order(id: "${first.id}") {
+        ${fields}
+        items { productId productName quantity unitPriceCents }
+      }
+    `)
+
+    // Match the purchase confirmations and the original line prices.
+    const summary = (order: typeof first, customerName: string) => ({
+      id: order.id, confirmedAt: order.confirmedAt, customerId: order.customerId,
+      customerName, totalCents: order.totalCents,
+    })
+    const older = summary(first, 'Ari Aoki')
+
+    assert.deepEqual(result, { data: { simulation: {
+      orders: [summary(last, 'Ari Bell'), older],
+      newest: [{ id: last.id }],
+      none: [],
+      order: {
+        ...older,
+        items: [
+          { productId: 'keyboard', productName: 'Keyboard', quantity: 1, unitPriceCents: 5900 },
+          { productId: 'mouse', productName: 'Mouse', quantity: 2, unitPriceCents: 2900 },
+        ],
+      },
+    } } })
   })
 })
