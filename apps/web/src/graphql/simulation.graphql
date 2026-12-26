@@ -1,0 +1,26 @@
+fragment InventorySnapshot on Simulation {
+  id
+  intakeStatus
+  inventory {
+    quantity
+    product {
+      id
+      name
+      iconPath
+      unitPriceCents
+      initialQuantity
+    }
+  }
+}
+
+mutation StartSimulation {
+  startSimulation {
+    ...InventorySnapshot
+  }
+}
+
+query GetSimulation($id: ID!) {
+  simulation(id: $id) {
+    ...InventorySnapshot
+  }
+}

@@ -1,53 +1,78 @@
 import { createElement } from 'react'
-import { cleanup, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../../src/App'
+import { Dashboard } from '../../src/components/Dashboard'
+import type { InventorySnapshotFragment } from '../../src/graphql/operations.generated'
+import { startSimulation } from '../../src/graphql/simulation'
+
+vi.mock('../../src/graphql/simulation')
+vi.mock('../../src/components/Dashboard', () => ({ Dashboard: vi.fn(() => 'Dashboard') }))
+
+const run: InventorySnapshotFragment = { id: 'one', intakeStatus: 'OPEN', inventory: [] }
+
+function openPage() {
+  const client = new QueryClient()
+
+  return render(createElement(QueryClientProvider, { client }, createElement(App)))
+}
 
 afterEach(() => {
   cleanup()
-  vi.unstubAllGlobals()
+  vi.resetAllMocks()
 })
 
-it('shows progress, then success after one GraphQL request', async () => {
-  // Hold the response until the pending state is visible.
-  const request = Promise.withResolvers<Response>()
-  const fetch = vi.fn(() => request.promise)
-  vi.stubGlobal('fetch', fetch)
+it('waits for Start and prevents repeated submissions until inventory arrives', async () => {
+  // Keep the first start request pending.
+  const request = Promise.withResolvers<InventorySnapshotFragment>()
+  vi.mocked(startSimulation).mockReturnValue(request.promise)
+  openPage()
 
-  // Open the page and complete the request.
-  const page = render(createElement(App))
-  expect(screen.getByRole('status').textContent).toContain('Connecting…')
-  request.resolve(Response.json({ data: { health: 'ok' } }))
+  // Click Start twice before the response arrives.
+  expect(startSimulation).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('Start'))
+  const pending = await screen.findByText('Starting…')
+  fireEvent.click(pending)
+  request.resolve(run)
 
-  // Expect success and no new request on rerender.
-  await screen.findByText('Connected')
-  page.rerender(createElement(App))
-  expect(fetch).toHaveBeenCalledTimes(1)
-  expect(fetch).toHaveBeenCalledWith(
-    expect.stringMatching(/\/graphql$/),
-    expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ query: 'query CheckCommerce { health }' }),
-    }),
-  )
+  // Only the first click starts a simulation and passes it to Dashboard.
+  await screen.findByText('Dashboard')
+  expect(startSimulation).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(Dashboard).mock.calls.at(-1)?.[0].initial).toEqual(run)
 })
 
-it.each([
-  ['network error', async () => { throw new TypeError('offline') }],
-  ['HTTP error', async () => new Response(null, { status: 503 })],
-  ['GraphQL error', async () => Response.json({ errors: [{ message: 'failed' }] })],
-  ['unexpected data', async () => Response.json({ data: {} })],
-  ['invalid JSON', async () => new Response('invalid')],
-] as const)('shows recovery instructions on %s', async (_, respond) => {
-  // Simulate a failed connection.
-  const fetch = vi.fn(respond)
-  vi.stubGlobal('fetch', fetch)
+it('lets the user retry after a failed start', async () => {
+  // Make Commerce available on the second attempt.
+  vi.mocked(startSimulation).mockRejectedValueOnce(Error()).mockResolvedValue(run)
+  openPage()
 
-  // Open the page.
-  render(createElement(App))
+  // Start, follow the recovery instructions and try again.
+  fireEvent.click(screen.getByText('Start'))
+  expect((await screen.findByRole('alert')).textContent).toContain('Commerce')
+  fireEvent.click(screen.getByText('Start'))
 
-  // Expect instructions to reload without an automatic retry.
-  await screen.findByText('Connection failed')
-  expect(screen.getByRole('status').textContent).toContain('reload the page')
-  expect(fetch).toHaveBeenCalledTimes(1)
+  // Success clears the warning.
+  await screen.findByText('Dashboard')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('requires Start again on reload and observes the run returned by Commerce', async () => {
+  // Commerce still has the same open run.
+  vi.mocked(startSimulation).mockResolvedValue(run)
+  const page = openPage()
+  fireEvent.click(screen.getByText('Start'))
+  await screen.findByText('Dashboard')
+
+  // Reload and explicitly resume.
+  page.unmount()
+  vi.mocked(Dashboard).mockClear()
+  openPage()
+  expect(Dashboard).not.toHaveBeenCalled()
+  expect(startSimulation).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByText('Start'))
+
+  // The new page observes the resumed simulation.
+  await screen.findByText('Dashboard')
+  expect(vi.mocked(Dashboard).mock.calls.at(-1)?.[0].initial).toEqual(run)
 })

@@ -1,53 +1,37 @@
-import { useEffect, useState } from 'react'
-
-const endpoint = 'http://localhost:' + import.meta.env.COMMERCE_PORT + '/graphql'
-
-const messages = {
-  pending: ['Connecting…', 'Waiting for Commerce to respond.'],
-  success: ['Connected', 'Commerce responded successfully.'],
-  error: ['Connection failed', 'Make sure Commerce is running, then reload the page.'],
-}
-
-async function checkConnection(signal: AbortSignal) {
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query: 'query CheckCommerce { health }' }),
-    signal,
-  })
-
-  if (!response.ok) return false
-
-  const result = await response.json()
-
-  return !result.errors?.length && result.data?.health === 'ok'
-}
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Dashboard } from './components/Dashboard'
+import { startSimulation } from './graphql/simulation'
 
 export function App() {
-  const [status, setStatus] = useState<keyof typeof messages>('pending')
-  const [title, description] = messages[status]
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])
-
-    checkConnection(signal)
-      .then(ok => setStatus(ok ? 'success' : 'error'))
-      .catch(() => setStatus('error'))
-
-    return () => controller.abort()
-  }, [])
+  const client = useQueryClient()
+  const start = useMutation({
+    mutationFn: startSimulation,
+    networkMode: 'always',
+    onSuccess: run => client.setQueryData(['simulation', run.id], run),
+  })
 
   return (
     <main>
-      <h1>Commerce <span>connection check</span></h1>
+      <header>
+        <span className="logo" aria-hidden="true">✳</span>
+        <h1>Store simulator</h1>
+      </header>
 
-      <section role="status" className={status}>
-        <strong>{title}</strong>
-        <p>{description}</p>
-      </section>
-
-      <footer>GraphQL <code>{endpoint}</code></footer>
+      {start.data ? <Dashboard initial={start.data} /> : (
+        <section className="intro">
+          <div>
+            <h2>Store inventory</h2>
+            <p>Start a simulation to track stock.</p>
+            <button disabled={start.isPending} onClick={() => start.mutate()}>
+              {start.isPending ? 'Starting…' : 'Start'}
+            </button>
+            {start.isError && (
+              <p role="alert">Could not start. Check Commerce and PostgreSQL, then try again.</p>
+            )}
+          </div>
+          <img src="/headphones.webp" alt="" />
+        </section>
+      )}
     </main>
   )
 }

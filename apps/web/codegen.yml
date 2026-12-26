@@ -1,0 +1,12 @@
+schema: ../commerce/src/graphql/*.graphql
+documents: src/graphql/*.graphql
+generates:
+  src/graphql/operations.generated.ts:
+    plugins:
+      - typescript-operations
+      - typed-document-node
+    config:
+      enumsAsTypes: true
+      useTypeImports: true
+      scalars:
+        DateTime: string
