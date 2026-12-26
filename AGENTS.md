@@ -1,3 +1,7 @@
+## Commit messages
+
+- At the end of each session, suggest a Conventional Commits message in the final response that summarizes the session's changes. Use `type: description` or `type(scope): description`.
+
 ## Code style
 
 - Always leave one blank line between logical blocks of code for better readability.
