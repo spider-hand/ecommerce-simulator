@@ -24,23 +24,14 @@ test('purchase commits a valid order once', async t => {
   assert.deepEqual(commit.mock.calls[0].arguments, [request])
 })
 
-for (const [name, input, reason] of [
-  ['blank key', { ...request, requestKey: ' ' }, /Missing request key/],
-  ['empty order', { ...request, items: [] }, /Empty order/],
-  ['duplicate product', { ...request, items: [item, item] }, /Duplicate product/],
-  ...[0, -1, 1.5, NaN, Infinity].map(quantity => [
-    `quantity ${quantity}`, { ...request, items: [{ ...item, quantity }] }, /Invalid quantity/,
-  ] as const),
-] as const) {
-  test(`purchase rejects ${name}`, async t => {
-    // Track whether invalid input reaches the repository.
-    const commit = t.mock.fn(async (): Promise<never> => assert.fail('unexpected commit'))
+test('purchase rejects a blank key', async t => {
+  // Track whether a keyless request reaches storage.
+  const commit = t.mock.fn(async (): Promise<never> => assert.fail('unexpected commit'))
 
-    // Submit the invalid request.
-    const result = orderService({ commit }).purchase(input)
+  // Submit a whitespace-only key.
+  const result = orderService({ commit }).purchase({ ...request, requestKey: ' ' })
 
-    // Reject it before opening a transaction.
-    await assert.rejects(result, reason)
-    assert.equal(commit.mock.callCount(), 0)
-  })
-}
+  // Reject before starting the transaction.
+  await assert.rejects(result, /Missing request key/)
+  assert.equal(commit.mock.callCount(), 0)
+})

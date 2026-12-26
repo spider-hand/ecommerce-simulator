@@ -1,0 +1,24 @@
+input PurchaseItemInput {
+  productId: ID!
+  quantity: Int!
+}
+
+input PurchaseInput {
+  simulationId: ID!
+  customerId: ID!
+  requestKey: String!
+  items: [PurchaseItemInput!]!
+}
+
+type Order {
+  id: ID!
+  simulationId: ID!
+  customerId: ID!
+  confirmedAt: DateTime!
+  totalCents: Int!
+}
+
+extend type Mutation {
+  """Reuse a key only for retries. Within a simulation the first confirmed order wins."""
+  purchase(input: PurchaseInput!): Order!
+}

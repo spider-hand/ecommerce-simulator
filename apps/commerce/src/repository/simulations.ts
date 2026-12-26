@@ -4,12 +4,12 @@ import { inventory, products, simulations } from '../db/schema.ts'
 
 export type Simulation = typeof simulations.$inferSelect
 
-const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
+export const simulationIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
 
 export function simulationRepository(db: NodePgDatabase) {
   return {
     async find(id: string): Promise<Simulation | undefined> {
-      if (!uuid.test(id)) return undefined
+      if (!simulationIdPattern.test(id)) return undefined
 
       const [run] = await db.select().from(simulations).where(eq(simulations.id, id))
 
@@ -42,7 +42,7 @@ export function simulationRepository(db: NodePgDatabase) {
     },
 
     async closeOpen(id: string): Promise<Simulation | undefined> {
-      if (!uuid.test(id)) return undefined
+      if (!simulationIdPattern.test(id)) return undefined
 
       const [closed] = await db.update(simulations)
         .set({ closedAt: sql`clock_timestamp()` })

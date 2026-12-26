@@ -3,3 +3,5 @@
 Guides are organized by the concepts you can explore in the simulator.
 
 シミュレーターを通して学べるテーマ別にガイドをまとめます。
+
+- [Keeping retries and concurrent purchases consistent](en/data-consistency.md) / [再送と同時購入で注文と在庫の整合性を保つ](ja/data-consistency.md)

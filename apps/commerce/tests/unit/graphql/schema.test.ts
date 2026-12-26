@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { graphql } from 'graphql'
+import { PurchaseError } from '../../../src/domain/orders.ts'
+import type { OrderService } from '../../../src/service/orders.ts'
 import type { SimulationService } from '../../../src/service/simulations.ts'
 import { commerceSchema } from '../../../src/graphql/schema.ts'
 
@@ -11,6 +13,7 @@ async function execute(
   source: string,
   overrides: Partial<SimulationService>,
   customerIds = async (): Promise<string[]> => [],
+  orders: OrderService = { purchase: async () => assert.fail('unexpected purchase') },
 ) {
   const schema = commerceSchema({
     start: async () => run,
@@ -18,7 +21,7 @@ async function execute(
     find: async () => undefined,
     inventory: async () => [],
     ...overrides,
-  }, customerIds)
+  }, customerIds, orders)
 
   const result = await graphql({ schema, source })
 
@@ -95,5 +98,47 @@ for (const source of [
 
     // Expect a stable error code rather than an empty success.
     assert.equal(result.errors?.[0].extensions.code, 'SIMULATION_NOT_FOUND')
+  })
+}
+
+const buy = `mutation {
+  purchase(input: {
+    simulationId: "run-1", customerId: "customer-1", requestKey: "key",
+    items: [{ productId: "mouse", quantity: 2 }]
+  }) { id simulationId customerId confirmedAt totalCents }
+}`
+
+test('purchase forwards the input and returns the saved confirmation', async t => {
+  // The original customer can differ when the caller reuses a key.
+  const order = {
+    id: 'order-1', simulationId: run.id, customerId: 'customer-2',
+    confirmedAt: run.startedAt, totalCents: 2900,
+  }
+  const purchase = t.mock.fn(async () => ({ ...order, requestKey: 'key' }))
+
+  // Submit the input through the public schema.
+  const result = await execute(buy, {}, undefined, { purchase })
+
+  // Forward all fields once and serialize the actual confirmation.
+  assert.equal(purchase.mock.callCount(), 1)
+  assert.deepEqual(JSON.parse(JSON.stringify(purchase.mock.calls[0].arguments)), [{
+    simulationId: run.id, customerId: 'customer-1', requestKey: 'key',
+    items: [{ productId: 'mouse', quantity: 2 }],
+  }])
+  assert.deepEqual(result.data.purchase, { ...order, confirmedAt: run.startedAt.toISOString() })
+})
+
+for (const error of [new PurchaseError('Insufficient stock'), new Error('unexpected')]) {
+  test('purchase error handling for ' + error.message, async () => {
+    // Simulate a rejection or an unexpected storage failure.
+    const purchase = async (): Promise<never> => { throw error }
+
+    // Run the mutation with a failing service.
+    const result = await execute(buy, {}, undefined, { purchase })
+
+    // Only domain failures receive the public rejection code.
+    assert.equal(result.data, null)
+    assert.equal(result.errors[0].message, error.message)
+    assert.equal(result.errors[0].extensions?.code, error instanceof PurchaseError ? 'PURCHASE_REJECTED' : undefined)
   })
 }

@@ -5,7 +5,9 @@ import { Pool } from 'pg'
 import { databaseConfig } from './db/connection.ts'
 import { commerceSchema } from './graphql/schema.ts'
 import { customerIds } from './repository/customers.ts'
+import { orderRepository } from './repository/orders.ts'
 import { simulationRepository } from './repository/simulations.ts'
+import { orderService } from './service/orders.ts'
 import { simulationService } from './service/simulations.ts'
 
 export function createApp(webPort = 5173, db?: NodePgDatabase) {
@@ -18,9 +20,11 @@ export function createApp(webPort = 5173, db?: NodePgDatabase) {
   }
 
   const simulations = simulationService(simulationRepository(db))
+  const orders = orderService(orderRepository(db))
+
   const yoga = createYoga({
     cors: { origin: ['http://localhost:' + webPort] },
-    schema: commerceSchema(simulations, () => customerIds(db)),
+    schema: commerceSchema(simulations, () => customerIds(db), orders),
   })
 
   app.get('/health', async () => ({ status: 'ok' }))

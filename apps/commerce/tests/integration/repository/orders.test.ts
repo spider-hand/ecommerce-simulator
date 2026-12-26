@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
-import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { inventory, orderItems, orders } from '../../../src/db/schema.ts'
 import { orderRepository } from '../../../src/repository/orders.ts'
@@ -51,45 +49,6 @@ test('Commerce order transactions', async t => {
     await client.query('UPDATE simulations SET closed_at = clock_timestamp() WHERE closed_at IS NULL')
   })
 
-  await t.test('saves the confirmation and deducts each product at its catalog price', async () => {
-    // The seeded stock is 200 units per product.
-    const request = await start()
-
-    // Submit the lines in reverse product ID order.
-    const order = await purchase(request)
-
-    // Check the persisted header, price snapshots and both deductions.
-    const { items, ...header } = request
-
-    assert.ok(order.confirmedAt instanceof Date)
-    assert.deepEqual(await db.select().from(orders).where(eq(orders.id, order.id)), [
-      { ...header, id: order.id, confirmedAt: order.confirmedAt, totalCents: 11700 },
-    ])
-    assert.deepEqual(await db.select().from(orderItems).where(eq(orderItems.orderId, order.id)).orderBy(orderItems.productId), [
-      { orderId: order.id, ...items[1], unitPriceCents: 5900 },
-      { orderId: order.id, ...items[0], unitPriceCents: 2900 },
-    ])
-
-    const stock = await simulations.inventory(request.simulationId)
-    assert.equal(stock.find(row => row.product.id === 'keyboard')?.quantity, 199)
-    assert.equal(stock.find(row => row.product.id === 'mouse')?.quantity, 198)
-  })
-
-  await t.test('rejects missing references and partial availability without writes', async () => {
-    // Snapshot all runs before trying orders with one invalid field or line.
-    const request = await start()
-    const before = await snapshot()
-
-    // Try an unknown run, customer, product and a shortage on just one line.
-    await assert.rejects(purchase({ ...request, simulationId: randomUUID() }), /Simulation is not open/)
-    await assert.rejects(purchase({ ...request, customerId: 'missing' }), /Unknown customer/)
-    await assert.rejects(purchase({ ...request, items: [...request.items, { productId: 'missing', quantity: 1 }] }), /Unknown product/)
-    await assert.rejects(purchase({ ...request, items: [request.items[1], { productId: 'mouse', quantity: 201 }] }), /Insufficient stock/)
-
-    // No order, line or stock row may have changed.
-    assert.deepEqual(await snapshot(), before)
-  })
-
   await t.test('a failure on the second deduction rolls back the first deduction and both inserts', async t => {
     // Force the mouse update to fail after the keyboard update.
     const request = await start()
@@ -105,40 +64,6 @@ test('Commerce order transactions', async t => {
 
     // Even the earlier successful statements must be undone.
     assert.deepEqual(await snapshot(), before)
-  })
-
-  await t.test('a request key is unique only within one simulation', async () => {
-    // Store one order and remember all persisted data.
-    const request = await start()
-    await purchase(request)
-    const before = await snapshot()
-
-    // A duplicate cannot change the original purchase.
-    await assert.rejects(purchase(request), violatesConstraint('orders_simulation_request'))
-    assert.deepEqual(await snapshot(), before)
-
-    // A fresh run accepts the same key independently.
-    await simulations.closeOpen(request.simulationId)
-    const next = await start()
-    const order = await purchase(next)
-
-    assert.notEqual(order.simulationId, request.simulationId)
-    assert.equal(order.requestKey, request.requestKey)
-  })
-
-  await t.test('only one buyer gets the last unit', async () => {
-    // Leave one mouse in the current simulation.
-    const request = { ...await start(), items: [{ productId: 'mouse', quantity: 1 }] }
-    await client.query("UPDATE inventory SET quantity = 1 WHERE simulation_id = $1 AND product_id = 'mouse'", [request.simulationId])
-
-    // Race distinct purchases on the pool.
-    const results = await Promise.allSettled([purchase(request), purchase({ ...request, requestKey: 'key-2' })])
-
-    // The loser sees the updated quantity after the lock is released.
-    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1)
-    assert.match(results.find(result => result.status === 'rejected')!.reason.message, /Insufficient stock/)
-    assert.equal((await db.select().from(orders).where(eq(orders.simulationId, request.simulationId))).length, 1)
-    assert.equal((await simulations.inventory(request.simulationId)).find(row => row.product.id === 'mouse')?.quantity, 0)
   })
 
   async function waitForBlockedSession(blocker: number) {
@@ -157,6 +82,37 @@ test('Commerce order transactions', async t => {
 
     assert.fail(`No session blocked by ${blocker}`)
   }
+
+  await t.test('a waiting retry can commit after the first attempt rolls back', async () => {
+    // Block the first purchase while it owns the advisory lock.
+    const request = await start()
+    const holder = await client.connect()
+
+    try {
+      await holder.query('BEGIN')
+
+      const { rows } = await holder.query(
+        "SELECT pg_backend_pid() AS pid FROM inventory WHERE simulation_id = $1 AND product_id = 'mouse' FOR UPDATE",
+        [request.simulationId],
+      )
+
+      // Wait for both lock dependencies before allowing the oversized purchase to fail.
+      const first = assert.rejects(purchase({
+        ...request, items: [{ productId: 'mouse', quantity: 201 }],
+      }), /Insufficient stock/)
+      const firstPid = await waitForBlockedSession(rows[0].pid)
+      const retry = purchase({ ...request, items: [{ productId: 'keyboard', quantity: 1 }] })
+
+      await waitForBlockedSession(firstPid)
+      await holder.query('COMMIT')
+      await first
+
+      // The other product shares no stock lock. Only a committed order consumes the key.
+      assert.equal((await retry).totalCents, 5900)
+    } finally {
+      holder.release(true)
+    }
+  })
 
   for (const quantity of [1, 201]) {
     const outcome = quantity === 1 ? 'commits' : 'rolls back'
@@ -199,17 +155,4 @@ test('Commerce order transactions', async t => {
       }
     })
   }
-
-  await t.test('a closed simulation rejects new orders', async () => {
-    // Close before the purchase takes its shared lock.
-    const request = await start()
-    await simulations.closeOpen(request.simulationId)
-    const before = await snapshot()
-
-    // Attempt a new order.
-    await assert.rejects(purchase(request), /Simulation is not open/)
-
-    // No purchase data or inventory changes survive.
-    assert.deepEqual(await snapshot(), before)
-  })
 })

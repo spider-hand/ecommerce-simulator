@@ -92,10 +92,10 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 1.6 Expose an idempotent order mutation
 
-- Add the GraphQL purchase mutation. Reuse one key for all attempts at the same purchase. Return the saved order for identical retries and reject conflicting input for the same key within a run.
+- Add the GraphQL purchase mutation. Reuse one key for all attempts at the same purchase. Serialize attempts with a transaction-scoped PostgreSQL advisory lock on the simulation ID and request key. Return the saved order for that pair even after closure or when the customer or items change.
 - Trace a purchase from the mutation through inventory locking and commit in `docs/en/data-consistency.md` and `docs/ja/data-consistency.md`.
 
-**Verify.** Send sequential and concurrent retries through GraphQL against PostgreSQL. Confirm one order ID and one stock deduction. Reject conflicting reuse and new purchases after closure. Verify that another run can use the same key independently.
+**Verify.** Send sequential and concurrent retries through GraphQL against PostgreSQL. Confirm one order ID and one stock deduction. Replay changed input and retry after closure. Reject new purchases after closure. Verify that another run can use the same key independently.
 
 ### 1.7 Query recent orders and order details
 

@@ -1,33 +1,40 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { customers, inventory, orderItems, orders, products, simulations } from '../db/schema.ts'
-
-export type OrderRequest = {
-  simulationId: string
-  customerId: string
-  requestKey: string
-  items: readonly { productId: string; quantity: number }[]
-}
+import { orderQuantities, PurchaseError, type OrderRequest } from '../domain/orders.ts'
+import { simulationIdPattern } from './simulations.ts'
 
 export function orderRepository(db: NodePgDatabase) {
   return {
     async commit({ simulationId, customerId, requestKey, items }: OrderRequest) {
-      // Match quantities by product ID because we lock stock in a different order than the request may use.
-      const quantities = new Map(items.map(item => [item.productId, item.quantity]))
+      if (!simulationIdPattern.test(simulationId)) throw new PurchaseError('Simulation is not open')
 
       return db.transaction(async tx => {
+        // Canonicalize the UUID before hashing. A hash collision only makes unrelated requests wait.
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(
+          hashtextextended(${simulationId}::uuid::text || ':' || ${requestKey}::text, 0)
+        )`)
+
+        // A separate statement sees the previous holder's commit under READ COMMITTED.
+        const [saved] = await tx.select().from(orders)
+          .where(and(eq(orders.simulationId, simulationId), eq(orders.requestKey, requestKey)))
+
+        if (saved) return saved
+
+        const quantities = orderQuantities(items)
+
         // A shared lock lets other orders proceed but makes closeOpen wait for this transaction.
         const [run] = await tx.select({ id: simulations.id }).from(simulations)
           .where(and(eq(simulations.id, simulationId), isNull(simulations.closedAt)))
           .for('share')
 
-        if (!run) throw new Error('Simulation is not open')
+        if (!run) throw new PurchaseError('Simulation is not open')
 
         // Reject unknown customers before locking any inventory.
         const [customer] = await tx.select({ id: customers.id }).from(customers)
           .where(eq(customers.id, customerId))
 
-        if (!customer) throw new Error('Unknown customer')
+        if (!customer) throw new PurchaseError('Unknown customer')
 
         // Lock only inventory rows, always in product ID order to avoid deadlocks between purchases.
         const stock = await tx.select({
@@ -40,14 +47,14 @@ export function orderRepository(db: NodePgDatabase) {
           .orderBy(inventory.productId)
           .for('update', { of: inventory })
 
-        // The service rejects duplicate products, so each requested item must match one stock row.
-        if (stock.length !== items.length) throw new Error('Unknown product')
+        // orderQuantities rejects duplicate products, so each requested item must match one stock row.
+        if (stock.length !== items.length) throw new PurchaseError('Unknown product')
 
         // Check every quantity and capture the catalog price before writing any part of the order.
         const lines = stock.map(({ productId, available, unitPriceCents }) => {
           const quantity = quantities.get(productId)!
 
-          if (quantity > available) throw new Error('Insufficient stock')
+          if (quantity > available) throw new PurchaseError('Insufficient stock')
 
           return { productId, quantity, unitPriceCents }
         })
@@ -70,7 +77,7 @@ export function orderRepository(db: NodePgDatabase) {
         }
 
         return order
-      })
+      }, { isolationLevel: 'read committed' })
     },
   }
 }
