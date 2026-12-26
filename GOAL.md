@@ -1,4 +1,4 @@
-# EC Architecture Playground | Project goals
+# ecommerce-simulator | Project goals
 
 Build a local, single-screen simulation of a small online store from an empty repository. A developer should be able to start a two-minute demo, watch customers place orders, and explain why three sales figures change at different times.
 

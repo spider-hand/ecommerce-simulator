@@ -1,4 +1,4 @@
-# EC Architecture Playground | Implementation plan
+# ecommerce-simulator | Implementation plan
 
 Build the application in an empty directory. [GOAL.md](GOAL.md) defines the product and its acceptance criteria. Create the workspace, application code, database schemas, seed data, assets, tests, and guides as part of the six steps below. Each step ends with a runnable system. Only introduce infrastructure when a step first uses it.
 
