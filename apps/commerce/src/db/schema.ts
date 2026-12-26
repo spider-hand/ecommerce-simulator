@@ -34,3 +34,26 @@ export const inventory = pgTable('inventory', {
   primaryKey({ columns: [table.simulationId, table.productId] }),
   check('nonnegative_stock', sql`${table.quantity} >= 0`),
 ])
+
+export const orders = pgTable('orders', {
+  id: uuid().primaryKey().defaultRandom(),
+  simulationId: uuid('simulation_id').notNull().references(() => simulations.id),
+  customerId: text('customer_id').notNull().references(() => customers.id),
+  requestKey: text('request_key').notNull(),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  totalCents: integer('total_cents').notNull(),
+}, table => [
+  uniqueIndex('orders_simulation_request').on(table.simulationId, table.requestKey),
+  check('positive_order_total', sql`${table.totalCents} > 0`),
+])
+
+export const orderItems = pgTable('order_items', {
+  orderId: uuid('order_id').notNull().references(() => orders.id),
+  productId: text('product_id').notNull().references(() => products.id),
+  quantity: integer().notNull(),
+  unitPriceCents: integer('unit_price_cents').notNull(),
+}, table => [
+  primaryKey({ columns: [table.orderId, table.productId] }),
+  check('positive_item_quantity', sql`${table.quantity} > 0`),
+  check('positive_item_price', sql`${table.unitPriceCents} > 0`),
+])
