@@ -2,11 +2,19 @@
   "name": "ecommerce-simulator",
   "private": true,
   "packageManager": "pnpm@10.32.1",
-  "engines": { "node": "24.24.0" },
+  "engines": {
+    "node": "24.24.0"
+  },
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
-    "build": "pnpm -r build"
+    "build": "pnpm -r build",
+    "db:up": "docker compose up -d --wait --wait-timeout 60 postgres",
+    "db:down": "docker compose down",
+    "db:generate": "pnpm --filter commerce db:generate",
+    "db:migrate": "pnpm --filter commerce db:migrate",
+    "db:seed": "pnpm --filter commerce db:seed",
+    "test:integration": "pnpm --filter commerce test:integration"
   }
 }

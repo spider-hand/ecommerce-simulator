@@ -15,7 +15,7 @@ pnpm dev
 
 両サーバーが起動したら[接続確認画面](http://localhost:5173/)を開き、**Connected**と表示されることを確認します。Ctrl+Cで両方を停止できます。
 
-初期設定のまま使う場合、環境変数ファイルは不要です。ポートを変える場合はルートにある [.env.example](.env.example) を `.env` にコピーし、`WEB_PORT` または `COMMERCE_PORT` を編集して両アプリを再起動します。CommerceのCORS設定に合わせてlocalhostで開いてください。DB設定はStep 1.2で使います。
+初期設定のまま使う場合、環境変数ファイルは不要です。ポートを変える場合はルートにある [.env.example](.env.example) を `.env` にコピーし、`WEB_PORT` または `COMMERCE_PORT` を編集して両アプリを再起動します。CommerceのCORS設定に合わせてlocalhostで開いてください。
 
 ## 接続を確認する
 
@@ -38,3 +38,19 @@ pnpm build
 ```
 
 [Webのテスト](apps/web/tests/unit/App.test.ts)では通信をモックします。[Commerceのテスト](apps/commerce/tests/unit/app.test.ts)ではヘルスチェック、GraphQL、ブラウザのプリフライトをメモリ上で検証します。
+
+## ストアを初期化する
+
+Step 1.2ではDockerとCompose v2を使います。依存関係をインストールした後、リポジトリのルートで次のコマンドを実行します。5432番ポートが使用中なら、先にルートの `.env` に `POSTGRES_PORT=55432` を設定します。
+
+```sh
+pnpm db:up
+pnpm db:migrate
+pnpm db:seed
+```
+
+[seed](apps/commerce/src/db/seed.ts) で商品5点を各200個、顧客200人を登録します。再実行すると同じIDの行は[初期値](apps/commerce/src/db/catalog.ts)に戻り、他の行は残ります。
+
+- `pnpm test:integration` で、専用のPostgreSQLコンテナを使って[マイグレーションとseedを検証](apps/commerce/tests/integration/db/seed.test.ts)します。
+- [スキーマ](apps/commerce/src/db/schema.ts)を変更した場合だけ `pnpm db:generate` を実行し、生成されたSQLを確認してから `pnpm db:migrate` で適用します。
+- `pnpm db:down` でデータを残して停止します。**このプロジェクトのローカルボリュームをすべて削除する場合のみ** `docker compose down --volumes` を使います。

@@ -15,7 +15,7 @@ pnpm dev
 
 Open [the connection check](http://localhost:5173/) once both servers are ready. Look for **Connected**. Stop both servers with Ctrl+C.
 
-The defaults work without an environment file. To change ports, copy [.env.example](.env.example) to `.env` in the root, edit `WEB_PORT` or `COMMERCE_PORT`, then restart both apps. Use localhost so the browser origin matches the Commerce CORS setting. Database settings are reserved for Step 1.2.
+The defaults work without an environment file. To change ports, copy [.env.example](.env.example) to `.env` in the root, edit `WEB_PORT` or `COMMERCE_PORT`, then restart both apps. Use localhost so the browser origin matches the Commerce CORS setting.
 
 ## Check the connection
 
@@ -38,3 +38,19 @@ pnpm build
 ```
 
 [Web tests](apps/web/tests/unit/App.test.ts) simulate responses. [Commerce tests](apps/commerce/tests/unit/app.test.ts) exercise HTTP health, GraphQL and browser preflight in memory.
+
+## Initialize the store
+
+Step 1.2 requires Docker with Compose v2. Run these commands from the repository root after installing dependencies. If port 5432 is busy, set `POSTGRES_PORT=55432` in the root `.env` first.
+
+```sh
+pnpm db:up
+pnpm db:migrate
+pnpm db:seed
+```
+
+The [seed](apps/commerce/src/db/seed.ts) creates five products with 200 units each and 200 customers. Running it again restores [the defaults](apps/commerce/src/db/catalog.ts) for matching IDs and keeps unrelated rows.
+
+- Run `pnpm test:integration` to [verify migrations and seeding](apps/commerce/tests/integration/db/seed.test.ts) in a separate PostgreSQL container.
+- Run `pnpm db:generate` only after changing the [schema](apps/commerce/src/db/schema.ts). Review the generated SQL before applying it with `pnpm db:migrate`.
+- Stop PostgreSQL with `pnpm db:down` to keep the data. Use `docker compose down --volumes` **only to delete all local project volumes**.
