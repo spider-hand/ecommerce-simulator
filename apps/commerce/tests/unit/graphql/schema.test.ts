@@ -179,7 +179,9 @@ test('orders rejects a negative limit before reading orders', async t => {
   const result = await execute('{ simulation(id: "run-1") { orders(limit: -1) { id } } }',
     { find: async () => run }, undefined, { list })
 
-  // Reject the input without performing an unrestricted read.
+  // Non-null orders and simulation propagate the error to the root without a database read.
+  assert.equal(result.data, null)
+  assert.deepEqual(result.errors[0].path, ['simulation', 'orders'])
   assert.equal(result.errors[0].extensions.code, 'BAD_USER_INPUT')
   assert.equal(list.mock.callCount(), 0)
 })

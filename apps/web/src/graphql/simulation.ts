@@ -1,5 +1,5 @@
 import { client } from './index'
-import { GetSimulationDocument, StartSimulationDocument } from './operations.generated'
+import { GetOrderDocument, GetSimulationDocument, StartSimulationDocument } from './operations.generated'
 
 export async function startSimulation() {
   const result = await client.request({
@@ -18,4 +18,14 @@ export async function getSimulation(id: string, signal: AbortSignal) {
   })
 
   return result.simulation
+}
+
+export async function getOrder(simulationId: string, orderId: string, signal: AbortSignal) {
+  const result = await client.request({
+    document: GetOrderDocument,
+    variables: { simulationId, orderId },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+  })
+
+  return result.simulation.order
 }

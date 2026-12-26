@@ -1,25 +1,37 @@
-import type { InventorySnapshotFragment } from '../graphql/operations.generated'
+import { useState } from 'react'
+import { OrderList } from './OrderList'
+import { OrderDetail } from './OrderDetail'
+import type { DashboardSnapshotFragment } from '../graphql/operations.generated'
 import { useSimulation } from '../hooks/useSimulation'
 import { Inventory } from './Inventory'
 
-export function Dashboard({ initial }: { initial: InventorySnapshotFragment }) {
-  const { simulation, simulationUpdatedAt, isGetSimulationError } = useSimulation(initial)
+export function Dashboard({ initial }: { initial: DashboardSnapshotFragment }) {
+  const { simulation, isGetSimulationError } = useSimulation(initial)
+
+  const [pinnedId, setPinnedId] = useState<string>()
+  const activeId = pinnedId ?? simulation.orders[0]?.id
 
   return (
-    <section>
-      <div className="heading">
-        <h2>Store inventory</h2>
-        <span className="status" role="status">
-          {isGetSimulationError ? 'Updates paused' : simulation.intakeStatus === 'OPEN' ? 'Live' : 'Closed'}
-        </span>
-      </div>
-
-      <p>Last updated <time>{new Date(simulationUpdatedAt).toLocaleTimeString()}</time></p>
+    <>
       {isGetSimulationError && (
         <p role="alert">Check Commerce and PostgreSQL. Retrying automatically.</p>
       )}
 
-      <Inventory items={simulation.inventory} />
-    </section>
+      <div className="dashboard">
+        <section className="inventory">
+          <h2>Inventory</h2>
+          <Inventory items={simulation.inventory} />
+        </section>
+
+        <OrderList orders={simulation.orders} activeId={activeId} onSelect={setPinnedId} />
+
+        <OrderDetail
+          simulationId={simulation.id}
+          orderId={activeId}
+          pinned={!!pinnedId}
+          onResume={() => setPinnedId(undefined)}
+        />
+      </div>
+    </>
   )
 }

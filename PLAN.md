@@ -103,12 +103,12 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 **Verify.** Create orders through the mutation in integration tests. Check ordering, customer, timestamps, quantities, saved unit prices, and totals. Confirm that another run cannot list or retrieve those orders, even with a known order ID.
 
-### 1.8 Show live orders and the detail modal
+### 1.8 Show live orders and inline order details
 
-- Poll the typed list query and show time, customer, and total. Use React state to track the selected order and request its details when the modal opens.
-- Compare the list and detail operations in `docs/en/graphql.md` and `docs/ja/graphql.md`. Link to their implementations and tests.
+- Poll inventory and order summaries together. Show time, customer, and total. Preserve the scroll position when reading history. Fetch details separately for the latest order or the order pinned in React state.
+- Teach the GraphQL concepts used in the code and tests, from schema and execution to errors, batching, code generation, and client caching. Compare list and detail operations in `docs/en/graphql.md` and `docs/ja/graphql.md`. Link to their implementations and tests.
 
-**Verify.** Submit purchases from a test through GraphQL. Check that the list updates newest first and inventory falls. Select a row and verify its ID, timestamp, customer, products, quantities, unit prices, and total. Close the modal and select a different order.
+**Verify.** Submit purchases from a test through GraphQL. Check that the list updates newest first and inventory falls. Select a row and verify its ID, timestamp, customer, products, quantities, unit prices, and total. Confirm new orders leave pinned details unchanged. Resume following the latest order.
 
 ### 1.9 Generate purchase candidates and delays
 
@@ -136,14 +136,14 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 - Wire Restart to a new simulation ID and a fresh random sequence. Reset progress, order selection, and run-specific views. Cancel old timers and ignore late responses from the previous run.
 
-**Verify.** Restart without resetting infrastructure. Check initial stock, empty history, and a closed modal before the first new purchase. Deliver a delayed response from the first run and verify that it cannot change the second run or trigger extra purchases.
+**Verify.** Restart without resetting infrastructure. Check initial stock, empty history, and an empty detail section before the first new purchase. Deliver a delayed response from the first run and verify that it cannot change the second run or trigger extra purchases.
 
 ### 1.12 Verify two consecutive demos from a clean checkout
 
 - Check both READMEs and the guide index for working links. Verify installation, database startup, migration, seeding, application startup, and shutdown from the READMEs. Record code generation, test, type check, and build results in the PR.
 - Review the GraphQL and data consistency guides in both languages against the working code and tests.
 
-**Verify.** Follow each language's instructions from a clean checkout. Run two consecutive demos without manual data changes or service restarts. For each product in each run, confirm that starting stock minus confirmed quantities equals remaining stock. Check fresh stock and empty history on restart. At the target desktop viewport, verify that only the order list scrolls and that the detail modal works.
+**Verify.** Follow each language's instructions from a clean checkout. Run two consecutive demos without manual data changes or service restarts. For each product in each run, confirm that starting stock minus confirmed quantities equals remaining stock. Check fresh stock and empty history on restart. At the target desktop viewport, verify that only the order list scrolls and that details follow the latest order or stay pinned.
 
 ## Step 2 — Microservices and API contracts
 
@@ -203,7 +203,7 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 - Exercise the complete path with PostgreSQL, Kafka, and PyFlink. Stop generating purchases, settle in-flight requests, close order intake, take the final batch, and verify outbox delivery, unique stream counts, revenue, and window expiry before declaring success. Use a bounded wait with a clear error if processing stalls.
 - Restart without clearing Kafka, dropping databases, or restarting Flink. Check that old state cannot affect new stock, orders, charts, or completion. Document local cleanup separately.
-- Check the dashboard at the documented desktop viewport. Verify internal order scrolling, modal access, readable chart labels, and the absence of page scrolling. Keep the final charts visible.
+- Check the dashboard at the documented desktop viewport. Verify internal order scrolling, order selection and automatic updates, readable chart labels, and the absence of page scrolling. Keep the final charts visible.
 - Update both READMEs and the guide index. Document startup order, migrations, seeding, code generation, testing, and shutdown. Validate the instructions from a clean checkout.
 
 **Verify.** Complete the checklist in GOAL.md, including two consecutive runs and the 1–3 minute target. Record any limitations in the relevant guides.

@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { getSimulation } from '../graphql/simulation'
-import type { InventorySnapshotFragment } from '../graphql/operations.generated'
+import type { DashboardSnapshotFragment } from '../graphql/operations.generated'
 
-export function useSimulation(initial: InventorySnapshotFragment) {
-  const { data, dataUpdatedAt, isError } = useQuery({
+export function useSimulation(initial: DashboardSnapshotFragment) {
+  const { data, isError } = useQuery({
     queryKey: ['simulation', initial.id],
     queryFn: ({ signal }) => getSimulation(initial.id, signal),
     initialData: initial,
@@ -16,7 +16,6 @@ export function useSimulation(initial: InventorySnapshotFragment) {
 
   return {
     simulation: data,
-    simulationUpdatedAt: dataUpdatedAt,
     isGetSimulationError: isError,
   }
 }

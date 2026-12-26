@@ -17,11 +17,11 @@ export function App() {
         <h1>Store simulator</h1>
       </header>
 
-      {start.data ? <Dashboard initial={start.data} /> : (
+      {start.data ? <Dashboard key={start.data.id} initial={start.data} /> : (
         <section className="intro">
           <div>
             <h2>Store inventory</h2>
-            <p>Start a simulation to track stock.</p>
+            <p>Start a simulation to track stock and orders.</p>
             <button disabled={start.isPending} onClick={() => start.mutate()}>
               {start.isPending ? 'Starting…' : 'Start'}
             </button>

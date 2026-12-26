@@ -1,6 +1,9 @@
-fragment InventorySnapshot on Simulation {
+fragment DashboardSnapshot on Simulation {
   id
   intakeStatus
+  orders {
+    ...OrderSummary
+  }
   inventory {
     quantity
     product {
@@ -15,12 +18,32 @@ fragment InventorySnapshot on Simulation {
 
 mutation StartSimulation {
   startSimulation {
-    ...InventorySnapshot
+    ...DashboardSnapshot
   }
 }
 
 query GetSimulation($id: ID!) {
   simulation(id: $id) {
-    ...InventorySnapshot
+    ...DashboardSnapshot
+  }
+}
+
+fragment OrderSummary on Order {
+  id
+  confirmedAt
+  customerName
+  totalCents
+}
+
+query GetOrder($simulationId: ID!, $orderId: ID!) {
+  simulation(id: $simulationId) {
+    order(id: $orderId) {
+      ...OrderSummary
+      items {
+        productName
+        quantity
+        unitPriceCents
+      }
+    }
   }
 }

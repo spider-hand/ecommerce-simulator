@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "codegen": "graphql-codegen",
-    "test": "vitest run --environment jsdom",
+    "test": "vitest run --environment jsdom tests/unit",
+    "test:integration": "pnpm --filter commerce exec node --test tests/integration/web.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build"
   },

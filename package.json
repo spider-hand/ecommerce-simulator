@@ -15,6 +15,6 @@
     "db:generate": "pnpm --filter commerce db:generate",
     "db:migrate": "pnpm --filter commerce db:migrate",
     "db:seed": "pnpm --filter commerce db:seed",
-    "test:integration": "pnpm --filter commerce test:integration"
+    "test:integration": "pnpm --filter commerce test:integration && pnpm --filter web test:integration"
   }
 }

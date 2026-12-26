@@ -1,7 +1,7 @@
-import type { InventorySnapshotFragment } from '../graphql/operations.generated'
+import type { DashboardSnapshotFragment } from '../graphql/operations.generated'
 import { formatUsd } from '../utils/formatUsd'
 
-export function Inventory({ items }: { items: InventorySnapshotFragment['inventory'] }) {
+export function Inventory({ items }: { items: DashboardSnapshotFragment['inventory'] }) {
   return (
     <ul>
       {items.map(({ product, quantity }) => (

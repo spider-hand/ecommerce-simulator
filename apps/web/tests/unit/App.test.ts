@@ -4,13 +4,13 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../../src/App'
 import { Dashboard } from '../../src/components/Dashboard'
-import type { InventorySnapshotFragment } from '../../src/graphql/operations.generated'
+import type { DashboardSnapshotFragment } from '../../src/graphql/operations.generated'
 import { startSimulation } from '../../src/graphql/simulation'
 
 vi.mock('../../src/graphql/simulation')
 vi.mock('../../src/components/Dashboard', () => ({ Dashboard: vi.fn(() => 'Dashboard') }))
 
-const run: InventorySnapshotFragment = { id: 'one', intakeStatus: 'OPEN', inventory: [] }
+const run: DashboardSnapshotFragment = { id: 'one', intakeStatus: 'OPEN', inventory: [], orders: [] }
 
 function openPage() {
   const client = new QueryClient()
@@ -25,7 +25,7 @@ afterEach(() => {
 
 it('waits for Start and prevents repeated submissions until inventory arrives', async () => {
   // Keep the first start request pending.
-  const request = Promise.withResolvers<InventorySnapshotFragment>()
+  const request = Promise.withResolvers<DashboardSnapshotFragment>()
   vi.mocked(startSimulation).mockReturnValue(request.promise)
   openPage()
 
