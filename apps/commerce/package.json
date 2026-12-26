@@ -6,7 +6,7 @@
     "dev": "node --watch --env-file-if-exists=../../.env src/index.ts",
     "test": "node --test 'tests/unit/**/*.test.ts'",
     "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && cp src/graphql/*.graphql dist/graphql/",
     "test:integration": "node --test 'tests/integration/**/*.test.ts'",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=../../.env src/db/migrate.ts",

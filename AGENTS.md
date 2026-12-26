@@ -6,6 +6,14 @@
 
 - Always leave one blank line between logical blocks of code for better readability.
 
+## Documentation
+
+- Leave the READMEs and `docs/` unchanged unless the product instructions need updating or a learning topic needs a guide or correction. Completing a step, session, or PR alone never requires a documentation change.
+- Keep `README.md` and `README.ja.md` focused on what a reader needs to set up, run, use, and stop the product. Maintain one workflow organized by user task. Omit step numbers, intermediate screens, and individual API walkthroughs.
+- Use `docs/en/` and `docs/ja/` for concepts readers can apply in other projects. Before writing, identify the general question the guide answers and check for an existing guide to extend. Use simulator code and tests to illustrate the concept. For example, explain how transactions prevent partial writes. Skip a walkthrough of the mutations added in a PR.
+- Keep implementation steps in `PLAN.md` and session-specific commands, verification results, and change summaries in the PR or chat. Apply the ADR criteria below to architectural decisions.
+- When changing reader-facing documentation, update both languages together, keep `docs/README.md` as a topic index, and check affected links.
+
 ## Test layout
 
 - Use comments to describe the setup and mocks, the action, and the expected result in each test.

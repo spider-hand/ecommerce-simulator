@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import type { TestContext } from 'node:test'
-import { Client } from 'pg'
+import { Pool } from 'pg'
 
 export async function startPostgres(t: TestContext) {
   const project = 'commerce-test-' + randomUUID()
@@ -22,7 +22,7 @@ export async function startPostgres(t: TestContext) {
     }).trim()
   }
 
-  let client: Client | undefined
+  let client: Pool | undefined
 
   t.after(async () => {
     try {
@@ -38,7 +38,7 @@ export async function startPostgres(t: TestContext) {
   assert.match(address, /^127\.0\.0\.1:[1-9]\d*$/)
 
   const port = address.split(':')[1]
-  client = new Client({
+  client = new Pool({
     host: '127.0.0.1',
     port: Number(port),
     database: env.POSTGRES_DB,
@@ -46,8 +46,6 @@ export async function startPostgres(t: TestContext) {
     password: env.POSTGRES_PASSWORD,
     connectionTimeoutMillis: 5000,
   })
-
-  await client.connect()
 
   function run(script: 'migrate' | 'seed') {
     execFileSync(process.execPath, [`src/db/${script}.ts`], {

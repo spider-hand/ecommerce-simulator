@@ -50,7 +50,7 @@ Run the web app and Node.js services locally with pnpm workspaces. Keep Python, 
 
 **Deliverable.** From a clean checkout, start PostgreSQL, initialize the store, and run two consecutive demos through the browser. This step needs only the web app and Commerce.
 
-**Review workflow.** Merge 1.1–1.12 in order, one pull request per subsection. Each PR must be verifiable with only the preceding PRs in place. Include the relevant tests, scripts, and English and Japanese documentation in the same PR. Apply the completion checks at the end of this plan and record the verification steps and results in the PR.
+**Review workflow.** Merge 1.1–1.12 in order, one pull request per subsection. Each PR must be verifiable with only the preceding PRs in place. Include the relevant tests and scripts. Follow the [documentation rules](AGENTS.md#documentation) to decide whether the PR needs documentation changes. Apply the completion checks at the end of this plan and record the verification steps and results in the PR.
 
 Use UTC timestamps and integer USD cents throughout storage, APIs, and events. Format currency in the browser. The sales views arrive in Steps 3 and 5.
 
@@ -140,7 +140,7 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 1.12 Verify two consecutive demos from a clean checkout
 
-- Finish both READMEs and the guide index. Check links and commands for installation, database startup, migration, seeding, code generation, development, testing, type checking, builds, and shutdown.
+- Check both READMEs and the guide index for working links. Verify installation, database startup, migration, seeding, application startup, and shutdown from the READMEs. Record code generation, test, type check, and build results in the PR.
 - Review the GraphQL and data consistency guides in both languages against the working code and tests.
 
 **Verify.** Follow each language's instructions from a clean checkout. Run two consecutive demos without manual data changes or service restarts. For each product in each run, confirm that starting stock minus confirmed quantities equals remaining stock. Check fresh stock and empty history on restart. At the target desktop viewport, verify that only the order list scrolls and that the detail modal works.
@@ -212,5 +212,4 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 - Run affected unit and integration suites, type checks, builds, and applicable code generators. Verify that regeneration produces no unexpected changes.
 - Create unit and integration suites alongside each package’s source tree. Test UI behavior in the component that owns it. Use Vitest and React Testing Library for the web app, the Node.js test runner for services, and pytest for Python. Cover handler branches with doubles and database-backed requests against PostgreSQL.
-- Keep the English and Japanese guides in sync. Link to working code and tests, explain the reason for each design choice, and describe representative failures and alternatives. Keep fault injection in tests and diagrams.
-- Document consequential design choices alongside the relevant guide. Explain what the chosen approach costs and which alternative the reader might prefer in a different setting.
+- When a learning guide changes, illustrate the concept with working code and tests. Explain representative failures, tradeoffs, and when an alternative would fit better. Keep fault injection in tests and diagrams.

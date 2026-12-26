@@ -1,0 +1,12 @@
+type Product {
+  id: ID!
+  name: String!
+  iconPath: String!
+  unitPriceCents: Int!
+  initialQuantity: Int!
+}
+
+type InventoryItem {
+  product: Product!
+  quantity: Int!
+}

@@ -1,0 +1,21 @@
+enum IntakeStatus {
+  OPEN
+  CLOSED
+}
+
+type Simulation {
+  id: ID!
+  startedAt: DateTime!
+  closedAt: DateTime
+  intakeStatus: IntakeStatus!
+  inventory: [InventoryItem!]!
+}
+
+extend type Query {
+  simulation(id: ID!): Simulation!
+}
+
+type Mutation {
+  startSimulation: Simulation!
+  closeSimulation(simulationId: ID!): Simulation!
+}
