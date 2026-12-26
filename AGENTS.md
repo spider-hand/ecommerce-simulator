@@ -8,19 +8,9 @@
 
 ## Documentation
 
-- Leave the READMEs and `docs/` unchanged unless the product instructions need updating or a learning topic needs a guide or correction. Completing a step, session, or PR alone never requires a documentation change.
-- Keep `README.md` and `README.ja.md` focused on what a reader needs to set up, run, use, and stop the product. Maintain one workflow organized by user task. Omit step numbers, intermediate screens, and individual API walkthroughs.
+- Keep `README.md` focused on the architecture, tech stack, and one workflow for setting up, running, using, and stopping the simulator. Keep implementation status in `PLAN.md`.
+- Update the README when those details change and check affected links. Completing a step, session, or PR alone never requires a README change.
 - Keep implementation steps in `PLAN.md` and session-specific commands, verification results, and change summaries in the PR or chat. Apply the ADR criteria below to architectural decisions.
-- When changing reader-facing documentation, update both languages together, keep `docs/README.md` as a topic index, and check affected links.
-
-### Learning guides
-
-- Write matching guides in `docs/en/` and `docs/ja/`. Check for an existing guide to extend. Keep each topic in one file per language with a table of contents for longer guides.
-- Use the simulator to determine the scope. Review the relevant implementation and tests across the project, including earlier work. Cover the concepts they use from fundamentals through advanced behavior. For example, a GraphQL guide should cover null propagation and batching even if the current change only adds a query.
-- Organize the guide by concept in the order a reader needs to learn it. Explain the problem, how the mechanism works, and when to use it. Distinguish guarantees of the technology from library behavior and application design choices.
-- Teach with small, self-contained examples that readers can follow without knowing this repository. Show expected results, how a change in the example affects them, a representative failure and recovery, and when a different approach would work better.
-- Keep simulator-specific explanations brief. Link to relevant code and tests at key points or in a short closing section. Avoid file-by-file walkthroughs, API inventories, and PR histories.
-- Before finishing, verify the examples and check that a reader could explain and apply the concepts in another project even if the simulator references were removed.
 
 ## Test layout
 

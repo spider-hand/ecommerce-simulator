@@ -48,7 +48,7 @@ Readers should be able to explain the problem each technique solves, locate its 
 | Event-driven architecture | How does a committed order reach Kafka via the transactional outbox, and why can delivery repeat? |
 | Stream processing | How does PyFlink maintain cumulative state, handle duplicates, and expire sales from an event-time window? |
 
-Use the dashboard to compare outcomes. Use English and Japanese guides, code links, tests, and diagrams to explain the architecture. Cover Kafka in the event-driven guide and Flink in the stream guide. Explain representative failures and recovery in the guides without adding fault controls to the demo.
+Use the dashboard to compare cumulative and rolling sales. Explore failure and recovery through tests.
 
 ## Scope limits
 
@@ -60,11 +60,11 @@ Use the dashboard to compare outcomes. Use English and Japanese guides, code lin
 
 ## Definition of done
 
-- [ ] A new reader can follow the English or Japanese README to start the local system and complete a demo without editing data.
+- [ ] A new reader can follow the README to start the local system and complete a demo without editing data.
 - [ ] Start runs the full simulation unattended. The dashboard fits the target desktop viewport and the order list preserves the reading position as new orders arrive.
 - [ ] Confirmed quantities explain all stock changes. Inventory stays nonnegative, and retries do not create extra orders.
 - [ ] Each unique order contributes once to cumulative sales. After 10 seconds without purchases, the rolling count and revenue return to zero while cumulative sales stay unchanged.
 - [ ] The final stream count and revenue match Commerce for the same simulation. Failures or unfinished work cannot appear as a successful run.
 - [ ] A second run begins with clean charts and initial stock. Delayed events from earlier runs cannot affect it.
 - [ ] Tests exercise the real data paths and the edge cases in [PLAN.md](PLAN.md). Type checks, builds, and generated-client checks pass.
-- [ ] Both language editions cover all four topics, the system architecture, and data consistency.
+- [ ] The README describes the architecture, tech stack, and how to run and stop the simulator.

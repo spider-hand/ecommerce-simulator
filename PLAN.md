@@ -1,6 +1,6 @@
 # ecommerce-simulator | Implementation plan
 
-Build the application in an empty directory. [GOAL.md](GOAL.md) defines the product and its acceptance criteria. Create the workspace, application code, database schemas, seed data, assets, tests, and guides as part of the five steps below. Each step ends with a runnable system. Only introduce infrastructure when a step first uses it.
+Build the application in an empty directory. [GOAL.md](GOAL.md) defines the product and its acceptance criteria. Create the workspace, application code, database schemas, seed data, assets, and tests as part of the five steps below. Each step ends with a runnable system. Only introduce infrastructure when a step first uses it.
 
 | Step | Build | Observable result |
 | --- | --- | --- |
@@ -39,7 +39,6 @@ flowchart TD
 | `jobs/flink/` | Python, PyFlink DataStream API, Kafka source, JDBC sink, PostgreSQL driver, pytest |
 | `contracts/events/` | Shared JSON Schema and example payload for `OrderCreated` |
 | `compose.yaml` | PostgreSQL with separate databases and roles, single KRaft Kafka broker, Flink JobManager and TaskManager |
-| `docs/en/`, `docs/ja/` | Matching learning guides linked from the READMEs |
 
 Run the web app and Node.js services locally with pnpm workspaces. Keep Python, the JVM, and connector JARs inside Docker. Choose a supported Node.js LTS release and a compatible PostgreSQL release. Pin the runtime, package manager, dependencies, and container images. Verify the producer with Node.js in Step 3 and smoke-test the Flink connector versions together in Step 4. Keep one topic, `order-created`, with one partition and replication factor one for the local demo.
 
@@ -55,7 +54,7 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 - Set up a private pnpm workspace in the existing Git repository with `apps/web` and `apps/commerce`. Add package manifests, a lockfile, TypeScript settings, a Node.js version file, ignore rules, and an environment template for local ports and database settings.
 - Connect a Vite React app to Fastify with GraphQL Yoga. Allow local browser requests and expose a health endpoint.
-- Add development, test, type check, and build scripts. Document prerequisites and startup in `README.md` and `README.ja.md`. Start the guide index at `docs/README.md`.
+- Add development, test, type check, and build scripts. Document prerequisites and startup in `README.md`.
 
 **Verify.** Install from the lockfile, start both apps, and reach Commerce from the browser. Run a health request test, type checks, and builds without a database.
 
@@ -90,7 +89,6 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 ### 1.6 Expose an idempotent order mutation
 
 - Add the GraphQL purchase mutation. Reuse one key for all attempts at the same purchase. Serialize attempts with a transaction-scoped PostgreSQL advisory lock on the simulation ID and request key. Return the saved order for that pair even after closure or when the customer or items change.
-- Trace a purchase from the mutation through inventory locking and commit in `docs/en/data-consistency.md` and `docs/ja/data-consistency.md`.
 
 **Verify.** Send sequential and concurrent retries through GraphQL against PostgreSQL. Confirm one order ID and one stock deduction. Replay changed input and retry after closure. Reject new purchases after closure. Verify that another run can use the same key independently.
 
@@ -103,7 +101,6 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 ### 1.8 Show live orders
 
 - Poll inventory and order summaries together. Show time, customer, and total. Preserve the scroll position when reading history.
-- Teach the GraphQL concepts used in the code and tests, from schema and execution to errors, batching, code generation, and client caching. Compare list and detail operations in `docs/en/graphql.md` and `docs/ja/graphql.md`. Link to their implementations and tests.
 
 **Verify.** Submit purchases from a test through GraphQL. Check that the list updates newest first and inventory falls. Check that incoming orders preserve the reading position while browsing history.
 
@@ -129,10 +126,9 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 1.12 Verify two consecutive demos from a clean checkout
 
-- Check both READMEs and the guide index for working links. Verify installation, database startup, migration, seeding, application startup, and shutdown from the READMEs. Record code generation, test, type check, and build results in the PR.
-- Review the GraphQL and data consistency guides in both languages against the working code and tests.
+- Check the links in the README. Verify installation, database startup, migration, seeding, application startup, and shutdown from the README. Record code generation, test, type check, and build results in the PR.
 
-**Verify.** Follow each language's instructions from a clean checkout. Run two consecutive demos without manual data changes or service restarts. For each product in each run, confirm that starting stock minus confirmed quantities equals remaining stock. Check fresh stock and empty history on restart. At the target desktop viewport, verify that only the order list scrolls.
+**Verify.** Follow the README instructions from a clean checkout. Run two consecutive demos without manual data changes or service restarts. For each product in each run, confirm that starting stock minus confirmed quantities equals remaining stock. Check fresh stock and empty history on restart. At the target desktop viewport, verify that only the order list scrolls.
 
 ## Step 2 — Microservices and API contracts
 
@@ -178,9 +174,9 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 2.7 Verify service independence
 
-- Run two demos with both services. Add `microservices.md` and the first `architecture.md` diagram in both languages, covering database ownership and the two browser requests.
+- Run two demos with both services. Verify that the browser calls Commerce and Analytics independently.
 
-**Verify.** Confirm orders change inventory while Analytics remains pending without a stream producer. Check that stopping either service leaves the other API reachable. Verify guide links and examples.
+**Verify.** Confirm orders change inventory while Analytics remains pending without a stream producer. Check that stopping either service leaves the other API reachable.
 
 ## Step 3 — Event-driven architecture
 
@@ -191,8 +187,6 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 - Run a single non-overlapping relay inside Commerce. Read pending rows, publish JSON, and mark each row sent only after Kafka acknowledges it. Retry pending rows with the original event ID. Validate producer and consumer fixtures against the same schema.
 
 **Verify.** Use a test consumer with real Kafka. Check rollback, replay, failed publication, and recovery. Simulate failure after acknowledgement but before marking a row sent. Expect possible duplicate delivery with the same ID.
-
-**Guides.** Add `event-driven-architecture.md` covering Kafka topics, partitions, offsets, groups, retention, outbox delivery, and duplicates. Extend `data-consistency.md`.
 
 ## Step 4 — Stream processing
 
@@ -207,21 +201,19 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 **Verify.** Test duplicates, out-of-order timestamps, window boundaries, idle input, restart from a checkpoint, and a delayed prior-run event. Reproduce the two-purchase example in GOAL.md. Reconcile the final stream count and revenue with confirmed Commerce orders.
 
-**Guide.** Add `stream-processing.md` covering PyFlink, JobManager and TaskManager, keyed state, windows, watermarks, late events, and checkpoints. Update `architecture.md`.
-
 ## Step 5 — Integration and final review
 
-**Deliverable.** A repeatable local demo that a new reader can run from either README.
+**Deliverable.** A repeatable local demo that a new reader can run from the README.
 
 - Exercise the complete path with PostgreSQL, Kafka, and PyFlink. Stop generating purchases, settle in-flight requests, close order intake, and verify outbox delivery, unique stream counts, revenue, and window expiry before declaring success. Use a bounded wait with a clear error if processing stalls.
 - Restart without clearing Kafka, dropping databases, or restarting Flink. Check that old state cannot affect new stock, orders, charts, or completion. Document local cleanup separately.
 - Check the dashboard at the documented desktop viewport. Verify internal order scrolling, automatic order updates, readable chart labels, and the absence of page scrolling. Keep the final charts visible.
-- Update both READMEs and the guide index. Document startup order, migrations, seeding, code generation, testing, and shutdown. Validate the instructions from a clean checkout.
+- Check the architecture diagram and tech stack in the README against the running system. Document setup, startup, usage, and shutdown. Validate the instructions from a clean checkout.
 
-**Verify.** Complete the checklist in GOAL.md, including two consecutive runs and the 1–3 minute target. Record any limitations in the relevant guides.
+**Verify.** Complete the checklist in GOAL.md, including two consecutive runs and the 1–3 minute target.
 
 ## Completion checks for every step
 
 - Run affected unit and integration suites, type checks, builds, and applicable code generators. Verify that regeneration produces no unexpected changes.
 - Create unit and integration suites alongside each package’s source tree. Test UI behavior in the component that owns it. Use Vitest and React Testing Library for the web app, the Node.js test runner for services, and pytest for Python. Cover handler branches with doubles and database-backed requests against PostgreSQL.
-- When a learning guide changes, illustrate the concept with working code and tests. Explain representative failures, tradeoffs, and when an alternative would fit better. Keep fault injection in tests and diagrams.
+- Keep fault injection in tests.

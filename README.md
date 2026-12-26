@@ -1,26 +1,49 @@
 # ecommerce-simulator
 
-[日本語](README.ja.md) · [Learning guides](docs/README.md) · [Project goals](GOAL.md)
+[Project goals](GOAL.md)
 
-A local online store simulator for exploring inventory and sales processing.
+A local store simulator for tracking orders, inventory, and sales in real time.
 
-## Set up locally
+## Architecture
 
-Use Node.js 24.24.0, pnpm 10.32.1, and Docker with Compose v2.23.1 or later. If you use nvm, run `nvm install` from the repository root to select the version in [.nvmrc](.nvmrc).
+```mermaid
+flowchart TD
+    Web["React"] -->|GraphQL| Commerce
+    Web -->|REST| Analytics
+    Commerce --> CDB[("Commerce DB")]
+    Analytics --> ADB[("Analytics DB")]
+    CDB --> Relay["Outbox relay"]
+    Relay -->|OrderCreated| Kafka
+    Kafka --> Flink["Apache Flink"]
+    Flink --> ADB
+```
 
-The default ports are 5173 for the browser, 4000 for Commerce, and 5432 for PostgreSQL. To change them, copy [.env.example](.env.example) to `.env` in the repository root and edit the relevant ports before starting.
+## Tech Stack
 
-Run these commands from the repository root on first use.
+| Component | Technology |
+| --- | --- |
+| Frontend | React |
+| Backend | Fastify |
+| Database | PostgreSQL |
+| Stream Processing | Apache Kafka, Apache Flink |
+
+## Getting Started
+
+Requires [Node.js](https://nodejs.org/en/download) 24.24.0, [pnpm](https://pnpm.io/installation) 10.32.1, and [Docker](https://docs.docker.com/get-docker/) with Compose v2.23.1 or later.
+
+Run from the repository root on first use.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm db:up
 pnpm db:migrate
 pnpm db:seed
+pnpm dev
 ```
 
-## Start and stop
+Open [localhost:5173](http://localhost:5173/) and select **Start**. Select **Restart** to run again with fresh stock.
 
-If PostgreSQL is stopped, run `pnpm db:up`. Run `pnpm dev` and open [localhost:5173](http://localhost:5173/) or the port you configured.
+- **Stop** — Press `Ctrl+C`, then run `pnpm db:down`.
+- **Start again** — Run `pnpm db:up`, then `pnpm dev`.
 
-Press Ctrl+C to stop the apps. Run `pnpm db:down` to stop PostgreSQL and keep its data.
+To change ports, copy [.env.example](.env.example) to `.env` and edit the port values before startup.
