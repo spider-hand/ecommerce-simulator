@@ -50,35 +50,69 @@ Run the web app and Node.js services locally with pnpm workspaces. Keep Python, 
 
 **Deliverable.** From a clean checkout, start PostgreSQL, initialize the store, and run two consecutive demos through the browser. This step needs only the web app and Commerce.
 
-### 1.1 Initialize the workspace
+**Review workflow.** Merge 1.1–1.12 in order, one pull request per subsection. Each PR must be verifiable with only the preceding PRs in place. Include the relevant tests, scripts, and English and Japanese documentation in the same PR. Apply the completion checks at the end of this plan and record the verification steps and results in the PR.
 
-- Initialize Git and a private pnpm workspace with `apps/web` and `apps/commerce`. Create package manifests, a lockfile, TypeScript settings, a Node.js version file, ignore rules, and an environment template with local ports and database settings.
-- Create the Vite React app and a Fastify server with GraphQL Yoga. Configure browser access to the local API. Add a health endpoint and a minimal request test.
-- Create a Compose file for PostgreSQL with a health check and persistent storage. Provision a Commerce database and role. Configure Drizzle and commit the first versioned migration.
-- Document installation prerequisites and provide scripts for database startup, migration, seeding, code generation, development, testing, type checking, and builds. Write `README.md`, `README.ja.md`, and a guide index at `docs/README.md` with working instructions for this step.
+Use UTC timestamps and integer USD cents throughout storage, APIs, and events. Format currency in the browser. The sales views arrive in Steps 3 and 5.
 
-### 1.2 Define data and ordering rules
+### 1.1 Start the web app and Commerce
 
-| Entity | Required data and constraints |
-| --- | --- |
-| Products and customers | Stable IDs, display names, product images, unit prices, and starting stock |
-| Simulations | Unique ID, start time, order intake status, and closing time |
-| Inventory | One nonnegative quantity per simulation and product |
-| Orders | Simulation, customer, unique request key within the run, confirmation time, and total |
-| Order items | Order, product, positive quantity, and unit price at confirmation |
+- Set up a private pnpm workspace in the existing Git repository with `apps/web` and `apps/commerce`. Add package manifests, a lockfile, TypeScript settings, a Node.js version file, ignore rules, and an environment template for local ports and database settings.
+- Connect a Vite React app to Fastify with GraphQL Yoga. Allow local browser requests and expose a health endpoint.
+- Add development, test, type check, and build scripts. Document prerequisites and startup in `README.md` and `README.ja.md`. Start the guide index at `docs/README.md`.
 
-- Create a small original catalog with local icons and a fixed list of fictional customers. Make seed initialization repeatable. Copy initial stock into a new run when it starts.
-- Use UTC timestamps and integer USD cents throughout storage, APIs, and events. Format currency in the browser.
-- For each purchase, validate the open run, customer, and distinct positive order lines. Lock inventory rows in product ID order, check availability, compute totals from stored prices, and commit the order, items, and stock changes together. Roll back on failure.
-- Use one idempotency key per purchase. Return the saved order for a retry with identical input and reject conflicting reuse. Make concurrent retries safe with a database uniqueness constraint.
+**Verify.** Install from the lockfile, start both apps, and reach Commerce from the browser. Run a health request test, type checks, and builds without a database.
 
-### 1.3 Connect the browser to Commerce
+### 1.2 Initialize PostgreSQL and seed the store
 
-- Define the GraphQL schema and resolvers for starting and closing a simulation, creating an order, and querying inventory, customer IDs, recent orders, and order details. Scope order and inventory access by simulation ID.
-- Write typed operations with GraphQL Code Generator and execute them through graphql-request. Use TanStack Query for polling and run-specific cache keys. Use React state and timers for the simulator and order modal.
-- Build the controls, inventory cards, and live order list from GOAL.md. Add the two sales views in Steps 3 and 5. Show actionable errors if the API is unavailable.
-- Generate random customers, products, quantities, and delays in the browser. Select distinct products with available stock. Commerce remains authoritative when the browser sees stale inventory.
-- Stop timers, settle outstanding requests, then close the run to new orders. Ignore stale responses after restart.
+- Add PostgreSQL to Compose with persistent storage, a health check, and a Commerce database and role. Configure Drizzle and add scripts for database startup, migrations, and seeding.
+- Create the first versioned migration for products and customers. Give both stable IDs and display names. Seed five original products with local icons, unit prices, and starting quantities, plus a fixed pool of fictional customers.
+
+**Verify.** Migrate an empty database and run the seed twice. Check that IDs, counts, prices, and starting quantities remain unchanged and that the data survives a container restart.
+
+### 1.3 Start and close simulations through GraphQL
+
+- Migrate simulations and inventory. Store a unique simulation ID, start time, intake status, and closing time. Copy starting stock into one nonnegative inventory row per product and simulation.
+- Add GraphQL mutations to start and close a run and queries for customer IDs and simulation-scoped inventory.
+
+**Verify.** Through GraphQL against PostgreSQL, start a run, read all five products and the customer pool, then close it. Check the closing time and status. Start another run and verify a different ID and separate inventory rows with the original quantities.
+
+### 1.4 Start a run and display inventory in the browser
+
+- Add a GraphQL Code Generator script and execute typed operations with graphql-request. Use TanStack Query for polling and include the simulation ID in run-specific cache keys.
+- Connect Start to Commerce. Show the five inventory cards with images, formatted prices, quantities, and stock bars. Explain how to recover when Commerce is unavailable.
+
+**Verify.** Start a run against the real API and compare the displayed values with the seeded catalog. Test the unavailable-API state and confirm that regeneration produces no unexpected changes.
+
+### 1.5 Commit orders and stock changes atomically
+
+- Migrate orders and order items. Store the simulation, customer, request key, confirmation time, and total on each order. Enforce unique request keys within a simulation. Store the product, positive quantity, and unit price at confirmation on each line.
+- Validate the open run, customer, and distinct positive order lines. Lock inventory rows in product ID order, check availability, and calculate totals from stored prices. Commit the order, items, and stock changes in one transaction.
+
+**Verify.** Exercise the transaction directly against PostgreSQL before exposing the mutation. Check totals and rollback for invalid input or insufficient stock on one line. Race two purchases for the last unit and confirm exactly one succeeds and stock reaches zero.
+
+### 1.6 Expose an idempotent order mutation
+
+- Add the GraphQL purchase mutation. Reuse one key for all attempts at the same purchase. Return the saved order for identical retries and reject conflicting input for the same key within a run.
+- Trace a purchase from the mutation through inventory locking and commit in `docs/en/data-consistency.md` and `docs/ja/data-consistency.md`.
+
+**Verify.** Send sequential and concurrent retries through GraphQL against PostgreSQL. Confirm one order ID and one stock deduction. Reject conflicting reuse and new purchases after closure. Verify that another run can use the same key independently.
+
+### 1.7 Query recent orders and order details
+
+- Add simulation-scoped GraphQL queries for recent orders, newest first, and a single order with its line items. Fetch only summary fields for the list.
+
+**Verify.** Create orders through the mutation in integration tests. Check ordering, customer, timestamps, quantities, saved unit prices, and totals. Confirm that another run cannot list or retrieve those orders, even with a known order ID.
+
+### 1.8 Show live orders and the detail modal
+
+- Poll the typed list query and show time, customer, and total. Use React state to track the selected order and request its details when the modal opens.
+- Compare the list and detail operations in `docs/en/graphql.md` and `docs/ja/graphql.md`. Link to their implementations and tests.
+
+**Verify.** Submit purchases from a test through GraphQL. Check that the list updates newest first and inventory falls. Select a row and verify its ID, timestamp, customer, products, quantities, unit prices, and total. Close the modal and select a different order.
+
+### 1.9 Generate purchase candidates and delays
+
+- Implement browser logic for choosing a random customer, distinct in-stock products, quantities, and the next delay. Keep selection and scheduling testable without sending requests.
 
 **Initial tuning values.** Start with 200 customers, about 200 units per product, 1–3 products per order, 1–2 units per product, and at most 300 purchase attempts. Tune these values for legibility. Use deterministic clocks and random sources in tests only.
 
@@ -89,9 +123,27 @@ Run the web app and Node.js services locally with pnpm workspaces. Keep Python, 
 | 90–110 seconds | 1–2 seconds |
 | From 110 seconds | Stop generating orders and finish pending work |
 
-**Verify.** Start two consecutive demos. Confirm that the second starts with fresh stock and empty history. Exercise concurrent purchases of the last unit, retries, totals, the order modal, and timer cleanup.
+**Verify.** With a controlled clock and random source, check the delay ranges on both sides of each boundary, the attempt limit, and the case where no stock remains. Confirm that no purchase contains duplicate products or exceeds the observed stock.
 
-**Guides.** Create `graphql.md` and `data-consistency.md` in both language directories. Trace one purchase from the mutation through stock locking and contrast the order list query with the detail query.
+### 1.10 Run and finish an unattended simulation
+
+- Connect Start to the purchase generator and typed mutation. Use React state and timers to show status, elapsed time, and progress. Let Commerce decide whether a purchase succeeds when displayed stock is stale.
+- Stop scheduling attempts, settle outstanding requests, then close intake. Show actionable errors for API failures and never report unfinished work as successful.
+
+**Verify.** Run one demo unattended and compare confirmed orders with inventory changes. Hold a request open at the cutoff and check that no new attempts start and closure waits for it. Test failed closure and timer cleanup on unmount.
+
+### 1.11 Restart without carrying over state
+
+- Wire Restart to a new simulation ID and a fresh random sequence. Reset progress, order selection, and run-specific views. Cancel old timers and ignore late responses from the previous run.
+
+**Verify.** Restart without resetting infrastructure. Check initial stock, empty history, and a closed modal before the first new purchase. Deliver a delayed response from the first run and verify that it cannot change the second run or trigger extra purchases.
+
+### 1.12 Verify two consecutive demos from a clean checkout
+
+- Finish both READMEs and the guide index. Check links and commands for installation, database startup, migration, seeding, code generation, development, testing, type checking, builds, and shutdown.
+- Review the GraphQL and data consistency guides in both languages against the working code and tests.
+
+**Verify.** Follow each language's instructions from a clean checkout. Run two consecutive demos without manual data changes or service restarts. For each product in each run, confirm that starting stock minus confirmed quantities equals remaining stock. Check fresh stock and empty history on restart. At the target desktop viewport, verify that only the order list scrolls and that the detail modal works.
 
 ## Step 2 — Microservices and API contracts
 
