@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../../src/App'
 import { Dashboard } from '../../src/components/Dashboard'
@@ -12,9 +12,7 @@ vi.mock('../../src/components/Dashboard', () => ({ Dashboard: vi.fn(() => 'Dashb
 
 const run: DashboardSnapshotFragment = { id: 'one', intakeStatus: 'OPEN', inventory: [], orders: [] }
 
-function openPage() {
-  const client = new QueryClient()
-
+function openPage(client = new QueryClient()) {
   return render(createElement(QueryClientProvider, { client }, createElement(App)))
 }
 
@@ -75,4 +73,34 @@ it('requires Start again on reload and observes the run returned by Commerce', a
   // The new page observes the resumed simulation.
   await screen.findByText('Dashboard')
   expect(vi.mocked(Dashboard).mock.calls.at(-1)?.[0].initial).toEqual(run)
+})
+
+it('keeps the previous dashboard until a restart succeeds', async () => {
+  // Fail the first restart and return a new run on retry.
+  const client = new QueryClient()
+  const request = Promise.withResolvers<DashboardSnapshotFragment>()
+  const next = { ...run, id: 'two' }
+  const props = () => vi.mocked(Dashboard).mock.calls.at(-1)![0]
+  vi.mocked(startSimulation).mockResolvedValueOnce(run).mockReturnValueOnce(request.promise).mockResolvedValueOnce(next)
+  openPage(client)
+  fireEvent.click(screen.getByText('Start'))
+  await screen.findByText('Dashboard')
+
+  // Restart, then reject the pending request.
+  act(() => props().onRestart())
+  await waitFor(() => expect(props().restarting).toBe(true))
+  expect(props().initial).toEqual(run)
+  request.reject(Error())
+
+  // The previous dashboard remains mounted and can retry.
+  await waitFor(() => expect(props().restartFailed).toBe(true))
+  expect(screen.getByText('Dashboard')).toBeTruthy()
+  expect(props().initial).toEqual(run)
+  expect(props().restarting).toBe(false)
+
+  // A successful retry seeds the new cache and clears the error.
+  act(() => props().onRestart())
+  await waitFor(() => expect(props().initial).toEqual(next))
+  expect(client.getQueryData(['simulation', next.id])).toEqual(next)
+  expect(props().restartFailed).toBe(false)
 })

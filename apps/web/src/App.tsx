@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import type { DashboardSnapshotFragment } from './graphql/operations.generated'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Dashboard } from './components/Dashboard'
 import { Header } from './components/Header'
@@ -5,17 +7,30 @@ import { startSimulation } from './graphql/simulation'
 
 export function App() {
   const client = useQueryClient()
+  const [current, setCurrent] = useState<DashboardSnapshotFragment>()
+
   const start = useMutation({
     mutationFn: startSimulation,
     networkMode: 'always',
-    onSuccess: run => client.setQueryData(['simulation', run.id], run),
+    onSuccess: run => {
+      client.setQueryData(['simulation', run.id], run)
+      setCurrent(run)
+    },
   })
 
   return (
     <main>
-      {!start.data && <Header />}
+      {!current && <Header />}
 
-      {start.data ? <Dashboard key={start.data.id} initial={start.data} /> : (
+      {current ? (
+        <Dashboard
+          key={current.id}
+          initial={current}
+          onRestart={() => start.mutate()}
+          restarting={start.isPending}
+          restartFailed={start.isError}
+        />
+      ) : (
         <section className="intro">
           <div>
             <h2>Store inventory</h2>

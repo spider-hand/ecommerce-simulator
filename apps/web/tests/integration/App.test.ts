@@ -1,7 +1,8 @@
 import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as api from '../../src/graphql/simulation'
 import * as autoPurchase from '../../src/hooks/useAutoPurchase'
 import { closeSimulation, getSimulation } from '../../src/graphql/simulation'
 import { App } from '../../src/App'
@@ -48,7 +49,7 @@ it('updates inventory and shows purchases newest first', async () => {
   await closeSimulation(simulationId)
 }, 20000)
 
-it('sells out and closes intake after all purchases settle', async () => {
+it('closes after sellout and restarts with fresh inventory and orders', async () => {
   // Use the real browser client, Commerce and seeded PostgreSQL inventory.
   const cache = new QueryClient()
   render(createElement(QueryClientProvider, { client: cache }, createElement(App)))
@@ -80,4 +81,31 @@ it('sells out and closes intake after all purchases settle', async () => {
     expect(quantity).toBe(0)
     expect(sold.get(product.id)).toBe(product.initialQuantity - quantity)
   }
+
+  // Hold the next customer lookup so the initial display cannot race the first purchase.
+  const ready = Promise.withResolvers<void>()
+  const loadCustomers = api.getCustomerIds
+  vi.spyOn(api, 'getCustomerIds').mockImplementationOnce(() => ready.promise.then(loadCustomers))
+
+  // Restart without changing the database or restarting Commerce.
+  fireEvent.click(screen.getByRole('button', { name: 'Restart' }))
+  await screen.findByText('Waiting for the first order')
+
+  // Only the new run is active, with every item replenished and no old order rows.
+  const active = cache.getQueryCache().findAll({ queryKey: ['simulation'], type: 'active' })
+  expect(active).toHaveLength(1)
+  const nextId = active[0].queryKey[1] as string
+  expect(nextId).not.toBe(id)
+  expect(within(screen.getByRole('region', { name: 'Live orders' })).getAllByRole('listitem')).toHaveLength(1)
+
+  for (const { product } of run.inventory) {
+    const meter = screen.getByRole('meter', { name: product.name + ' stock' })
+    expect(meter.getAttribute('value')).toBe(String(product.initialQuantity))
+  }
+
+  // Resume automatic purchases and verify that the closed run stays unchanged.
+  ready.resolve()
+  await waitFor(() => expect(screen.queryByText('Waiting for the first order')).toBeNull(), { timeout: 5000 })
+  expect((await getSimulation(nextId, AbortSignal.timeout(5000))).orders.length).toBeGreaterThan(0)
+  expect(await getSimulation(id, AbortSignal.timeout(5000))).toEqual(run)
 }, 180000)

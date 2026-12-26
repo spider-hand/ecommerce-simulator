@@ -5,8 +5,9 @@ import { GraphQLError } from 'graphql'
 import { ClientError } from 'graphql-request'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DashboardSnapshotFragment } from '../../../src/graphql/operations.generated'
-import { closeSimulation, getCustomerIds, purchase } from '../../../src/graphql/simulation'
-import { nextPurchaseDelayMs } from '../../../src/utils/purchase'
+import { closeSimulation, getCustomerIds, getSimulation, purchase } from '../../../src/graphql/simulation'
+import { useSimulation } from '../../../src/hooks/useSimulation'
+import { generatePurchase, nextPurchaseDelayMs } from '../../../src/utils/purchase'
 import { useAutoPurchase } from '../../../src/hooks/useAutoPurchase'
 
 vi.mock('../../../src/graphql/simulation')
@@ -222,5 +223,49 @@ it('does not resume from late responses after unmount', async () => {
 
   // Neither the timer nor the callback may place another order.
   expect(purchase).toHaveBeenCalledTimes(1)
+  expect(closeSimulation).not.toHaveBeenCalled()
+})
+
+it('draws new purchases and ignores a late inventory response from the previous run', async () => {
+  // Keep the first poll pending while both hooks share the dashboard cache.
+  const client = new QueryClient()
+  const poll = Promise.withResolvers<DashboardSnapshotFragment>()
+  vi.mocked(getSimulation).mockReturnValueOnce(poll.promise)
+
+  function mount(initial: DashboardSnapshotFragment) {
+    return renderHook(() => {
+      const { simulation } = useSimulation(initial)
+      useAutoPurchase(initial.id)
+
+      return simulation
+    }, {
+      wrapper: ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children),
+    })
+  }
+
+  // Replace the dashboard while the old request is in flight.
+  const first = mount(run)
+  await advance(1010)
+  expect(getSimulation).toHaveBeenCalledWith(run.id, expect.anything())
+  first.unmount()
+
+  const next = { ...run, id: 'next' }
+  const previousCount = vi.mocked(purchase).mock.calls.length
+  const second = mount(next)
+  await advance(0)
+
+  // A late sold-out snapshot must not change the new stock, orders or purchase cadence.
+  poll.resolve({
+    ...closed,
+    orders: [{ id: 'old', customerName: 'Ari', confirmedAt: '2026-01-01T00:00:00Z', totalCents: 50 }],
+  })
+  await advance(249)
+  expect(second.result.current).toEqual(next)
+  expect(purchase).toHaveBeenCalledTimes(previousCount + 1)
+  expect(purchase).toHaveBeenLastCalledWith(expect.objectContaining({ simulationId: next.id }))
+  expect(generatePurchase).toHaveBeenCalledTimes(previousCount + 1)
+
+  await advance(1)
+  expect(purchase).toHaveBeenCalledTimes(previousCount + 2)
   expect(closeSimulation).not.toHaveBeenCalled()
 })

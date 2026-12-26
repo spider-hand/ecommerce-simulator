@@ -5,7 +5,14 @@ import type { DashboardSnapshotFragment } from '../graphql/operations.generated'
 import { useSimulation } from '../hooks/useSimulation'
 import { Inventory } from './Inventory'
 
-export function Dashboard({ initial }: { initial: DashboardSnapshotFragment }) {
+type Props = {
+  initial: DashboardSnapshotFragment
+  onRestart: () => void
+  restarting: boolean
+  restartFailed: boolean
+}
+
+export function Dashboard({ initial, onRestart, restarting, restartFailed }: Props) {
   const { simulation, isGetSimulationError } = useSimulation(initial)
   const { phase, error } = useAutoPurchase(initial.id)
 
@@ -13,7 +20,16 @@ export function Dashboard({ initial }: { initial: DashboardSnapshotFragment }) {
     <>
       <Header>
         <strong className="simulation-status" role="status">{phase}</strong>
+        {phase === 'Completed' && (
+          <button disabled={restarting} onClick={onRestart}>
+            {restarting ? 'Restarting…' : 'Restart'}
+          </button>
+        )}
       </Header>
+
+      {restartFailed && (
+        <p role="alert">Could not restart. Check Commerce and PostgreSQL, then try again.</p>
+      )}
 
       {error && <p role="alert">{error}</p>}
       {!error && isGetSimulationError && (
