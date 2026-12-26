@@ -1,26 +1,24 @@
 # ecommerce-simulator | Implementation plan
 
-Build the application in an empty directory. [GOAL.md](GOAL.md) defines the product and its acceptance criteria. Create the workspace, application code, database schemas, seed data, assets, tests, and guides as part of the six steps below. Each step ends with a runnable system. Only introduce infrastructure when a step first uses it.
+Build the application in an empty directory. [GOAL.md](GOAL.md) defines the product and its acceptance criteria. Create the workspace, application code, database schemas, seed data, assets, tests, and guides as part of the five steps below. Each step ends with a runnable system. Only introduce infrastructure when a step first uses it.
 
 | Step | Build | Observable result |
 | --- | --- | --- |
 | 1 | Workspace, Commerce, GraphQL, and React simulator | Random orders reduce stock in a restartable demo. |
 | 2 | Analytics service and generated REST client | The browser reads both services independently. |
-| 3 | Scheduled SQL aggregation | Cumulative revenue changes in steps. |
-| 4 | Transactional outbox and Kafka | A test consumer receives confirmed orders. |
-| 5 | PyFlink and live charts | Cumulative and rolling sales respond to demand. |
-| 6 | End-to-end verification and documentation | A new reader can run the demo twice and reconcile the totals. |
+| 3 | Transactional outbox and Kafka | A test consumer receives confirmed orders. |
+| 4 | PyFlink and live charts | Cumulative and rolling sales respond to demand. |
+| 5 | End-to-end verification and documentation | A new reader can run the demo twice and reconcile the totals. |
 
 ## Target architecture
 
-The browser generates purchases and reads both APIs directly. Commerce owns confirmed orders. Analytics compares two independent calculations of the same sales.
+The browser generates purchases and reads both APIs directly. Commerce owns confirmed orders. Analytics serves cumulative and rolling sales computed by PyFlink from confirmed order events.
 
 ```mermaid
 flowchart TD
     Web["React dashboard and simulator"] -->|GraphQL| Commerce["Commerce"]
     Web -->|REST| Analytics["Analytics"]
     Commerce --> CDB[("Commerce DB")]
-    Analytics -->|Periodic totals request| Commerce
     Analytics --> ADB[("Analytics DB")]
     CDB -->|Pending outbox rows| Relay["Commerce outbox relay"]
     Relay -->|OrderCreated| Kafka["Kafka"]
@@ -28,9 +26,8 @@ flowchart TD
     Stream --> ADB
 ```
 
-- **Batch.** A Node.js timer in Analytics requests a full SQL aggregate through an internal Commerce endpoint. Commerce executes the query against its own database. Analytics stores each snapshot and its cutoff time.
 - **Stream.** Commerce commits the order and outbox row together. A polling relay publishes to Kafka. PyFlink processes events continuously and writes cumulative and rolling results to the Analytics database.
-- **Display.** TanStack Query polls the two services about once per second. Polling controls screen refresh. The batch schedule and stream processing run independently.
+- **Display.** TanStack Query polls the two services about once per second. Polling controls screen refresh. PyFlink processes events independently of browser refreshes.
 
 ## Stack and proposed layout
 
@@ -38,13 +35,13 @@ flowchart TD
 | --- | --- |
 | `apps/web/` | React, TypeScript, Vite, CSS, TanStack Query, Apache ECharts, graphql-request, GraphQL Code Generator, OpenAPI Generator with `typescript-fetch` |
 | `apps/commerce/` | Node.js, TypeScript, Fastify, GraphQL Yoga, Drizzle, PostgreSQL, Confluent JavaScript client for Kafka |
-| `apps/analytics/` | Node.js, TypeScript, Fastify REST API, OpenAPI, Drizzle, batch scheduler |
+| `apps/analytics/` | Node.js, TypeScript, Fastify REST API, OpenAPI, Drizzle, PostgreSQL |
 | `jobs/flink/` | Python, PyFlink DataStream API, Kafka source, JDBC sink, PostgreSQL driver, pytest |
 | `contracts/events/` | Shared JSON Schema and example payload for `OrderCreated` |
 | `compose.yaml` | PostgreSQL with separate databases and roles, single KRaft Kafka broker, Flink JobManager and TaskManager |
 | `docs/en/`, `docs/ja/` | Matching learning guides linked from the READMEs |
 
-Run the web app and Node.js services locally with pnpm workspaces. Keep Python, the JVM, and connector JARs inside Docker. Choose a supported Node.js LTS release and a compatible PostgreSQL release. Pin the runtime, package manager, dependencies, and container images. Verify the producer with Node.js in Step 4 and smoke-test the Flink connector versions together in Step 5. Keep one topic, `order-created`, with one partition and replication factor one for the local demo.
+Run the web app and Node.js services locally with pnpm workspaces. Keep Python, the JVM, and connector JARs inside Docker. Choose a supported Node.js LTS release and a compatible PostgreSQL release. Pin the runtime, package manager, dependencies, and container images. Verify the producer with Node.js in Step 3 and smoke-test the Flink connector versions together in Step 4. Keep one topic, `order-created`, with one partition and replication factor one for the local demo.
 
 ## Step 1 — Build the store and simulator from scratch
 
@@ -52,7 +49,7 @@ Run the web app and Node.js services locally with pnpm workspaces. Keep Python, 
 
 **Review workflow.** Merge 1.1–1.12 in order, one pull request per subsection. Each PR must be verifiable with only the preceding PRs in place. Include the relevant tests and scripts. Follow the [documentation rules](AGENTS.md#documentation) to decide whether the PR needs documentation changes. Apply the completion checks at the end of this plan and record the verification steps and results in the PR.
 
-Use UTC timestamps and integer USD cents throughout storage, APIs, and events. Format currency in the browser. The sales views arrive in Steps 3 and 5.
+Use UTC timestamps and integer USD cents throughout storage, APIs, and events. Format currency in the browser. Live sales charts arrive in Step 4.
 
 ### 1.1 Start the web app and Commerce
 
@@ -141,28 +138,51 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 **Deliverable.** Run Commerce and Analytics independently and read both from the browser.
 
-- Create `apps/analytics` as a separate Fastify process with its own configuration, health check, Drizzle migrations, test suite, and startup command.
-- Provision the Analytics database and role in the same PostgreSQL instance. Restrict each service to its own database. Only Commerce reads the order tables. Its internal endpoint returns a simulation-scoped count, revenue, and cutoff from a consistent snapshot.
-- Define the Analytics REST contract in OpenAPI. Generate the web client with OpenAPI Generator's `typescript-fetch` target and wrap it in TanStack Query. Keep generated code reproducible from a documented command.
-- Expose a current sales summary so the service boundary can be exercised before scheduling. Add history in Step 3. Extend the contract for streaming in Step 5.
+**Review workflow.** Merge 2.1–2.7 in order, one PR per subsection. Include tests with each change and apply the completion checks below. Use test fixtures for populated results until PyFlink writes them in Step 4.
 
-**Verify.** Test an empty run, a populated run, and an unavailable Commerce API. Check that a failed request cannot replace valid totals with zero. Exercise the generated client against Analytics.
+### 2.1 Start Analytics independently
 
-**Guide.** Add `microservices.md` and the first `architecture.md` diagram.
+- Create `apps/analytics` as a Fastify process with its own configuration, startup command, health check, and test suite.
 
-## Step 3 — Batch processing
+**Verify.** Start Analytics with Commerce stopped and check its health endpoint. Stop Analytics and confirm Commerce still serves the store.
 
-**Deliverable.** Display a stepped cumulative sales chart from periodic SQL snapshots.
+### 2.2 Isolate database access
 
-- Expose run ID, start time, and intake status through an internal Commerce endpoint. Have Analytics poll it for new and recently closed runs and request the Commerce aggregate about every 30 seconds. Guard against overlapping jobs. Run a final aggregate once Commerce has closed the run to new orders.
-- Recompute totals from all confirmed orders in the run. Store snapshots by simulation and scheduled interval. Make retries replace the same snapshot without adding revenue twice.
-- Return current and historical values through the generated client. Render actual update times, revenue, and count using Apache ECharts. Keep the last snapshot visible between runs of the scheduler.
+- Provision the Analytics database and role in the existing PostgreSQL instance. Configure Drizzle migrations and integration tests for Analytics. Restrict each service to its own database.
 
-**Verify.** Check empty intervals, repeated execution, slow requests, and final reconciliation against confirmed order rows. The batch line stays flat between completed snapshots.
+**Verify.** Check fresh and existing volumes. Run migrations twice, confirm existing Commerce data survives, and verify that neither role can connect to the other database.
 
-**Guide.** Add `batch-processing.md` covering full recomputation, freshness, scheduling, retries, and the API boundary.
+### 2.3 Store cumulative stream results
 
-## Step 4 — Event-driven architecture
+- Define the Analytics table for cumulative order count, revenue in cents, and update time per simulation. Read the latest result by simulation ID.
+
+**Verify.** Use PostgreSQL fixtures to distinguish a missing result from a stored zero. Check that results from another simulation cannot appear.
+
+### 2.4 Serve sales results through REST
+
+- Define the simulation-scoped summary in OpenAPI. Read only the Analytics database. Represent a pending result explicitly and report database errors separately.
+
+**Verify.** Cover handler branches with doubles. Test pending, zero, populated, and isolated runs through the API against PostgreSQL with Commerce offline.
+
+### 2.5 Generate the web client
+
+- Use OpenAPI Generator with `typescript-fetch`. Document a reproducible generation command and include it in the generated-client checks.
+
+**Verify.** Regenerate twice and check for unexpected changes. Exercise the generated client against Analytics for pending and populated results.
+
+### 2.6 Read both services in the browser
+
+- Use TanStack Query with the simulation ID in the query key. Show a waiting state until a result arrives. Keep the last valid result visible with an error indication if a refresh fails.
+
+**Verify.** Test the components that own each behavior. Check recovery and restart, including a late response from the previous simulation. An Analytics outage must not stop purchases.
+
+### 2.7 Verify service independence
+
+- Run two demos with both services. Add `microservices.md` and the first `architecture.md` diagram in both languages, covering database ownership and the two browser requests.
+
+**Verify.** Confirm orders change inventory while Analytics remains pending without a stream producer. Check that stopping either service leaves the other API reachable. Verify guide links and examples.
+
+## Step 3 — Event-driven architecture
 
 **Deliverable.** Publish a durable event for each confirmed purchase through a transactional outbox.
 
@@ -174,26 +194,26 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 **Guides.** Add `event-driven-architecture.md` covering Kafka topics, partitions, offsets, groups, retention, outbox delivery, and duplicates. Extend `data-consistency.md`.
 
-## Step 5 — Stream processing
+## Step 4 — Stream processing
 
-**Deliverable.** Compare two cumulative totals and see the last 10 seconds of sales change every second.
+**Deliverable.** Track cumulative sales and see sales over the last 10 seconds change every second.
 
 - Create a Docker image with Python, PyFlink, the JVM, Kafka and JDBC connectors, and the PostgreSQL driver. Add a JobManager and TaskManager to Compose. Verify that one event reaches an Analytics table before building the full job.
 - Run one continuous PyFlink job. Read Kafka, validate events, assign event timestamps, and deduplicate by simulation and event ID before branching. Retain deduplication state across replay for the supported run lifetime.
 - Maintain cumulative count and revenue keyed by simulation. Separately compute event-time sliding windows of 10 seconds with a one-second slide. Use half-open intervals and document allowed lateness.
 - Write idempotent results via JDBC. Key window rows by simulation and window end. Prevent replayed cumulative snapshots from overwriting newer totals. Configure checkpoints and test restoration.
 - Handle silence explicitly. Supply a progressing event-time watermark during idle periods under a documented lateness bound. A final watermark must advance past the last relevant window after all expected events arrive. Fill missing finalized empty windows with zero. Test this without sending synthetic orders.
-- Overlay cumulative stream revenue on the stepped batch chart. Add the rolling revenue chart and the two last-10-second metrics. Keep all values scoped to the selected simulation.
+- Extend the Analytics schema and OpenAPI contract with chart history and rolling results. Regenerate the client. Use Apache ECharts to plot cumulative and rolling revenue. Show counts, revenue, and update times for both views. Keep all values scoped to the selected simulation.
 
-**Verify.** Test duplicates, out-of-order timestamps, window boundaries, idle input, restart from a checkpoint, and a delayed prior-run event. Reproduce the two-purchase example in GOAL.md. Compare both final totals with Commerce independently.
+**Verify.** Test duplicates, out-of-order timestamps, window boundaries, idle input, restart from a checkpoint, and a delayed prior-run event. Reproduce the two-purchase example in GOAL.md. Reconcile the final stream count and revenue with confirmed Commerce orders.
 
 **Guide.** Add `stream-processing.md` covering PyFlink, JobManager and TaskManager, keyed state, windows, watermarks, late events, and checkpoints. Update `architecture.md`.
 
-## Step 6 — Integration and final review
+## Step 5 — Integration and final review
 
 **Deliverable.** A repeatable local demo that a new reader can run from either README.
 
-- Exercise the complete path with PostgreSQL, Kafka, and PyFlink. Stop generating purchases, settle in-flight requests, close order intake, take the final batch, and verify outbox delivery, unique stream counts, revenue, and window expiry before declaring success. Use a bounded wait with a clear error if processing stalls.
+- Exercise the complete path with PostgreSQL, Kafka, and PyFlink. Stop generating purchases, settle in-flight requests, close order intake, and verify outbox delivery, unique stream counts, revenue, and window expiry before declaring success. Use a bounded wait with a clear error if processing stalls.
 - Restart without clearing Kafka, dropping databases, or restarting Flink. Check that old state cannot affect new stock, orders, charts, or completion. Document local cleanup separately.
 - Check the dashboard at the documented desktop viewport. Verify internal order scrolling, automatic order updates, readable chart labels, and the absence of page scrolling. Keep the final charts visible.
 - Update both READMEs and the guide index. Document startup order, migrations, seeding, code generation, testing, and shutdown. Validate the instructions from a clean checkout.

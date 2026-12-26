@@ -1,14 +1,13 @@
 # ecommerce-simulator | Project goals
 
-Build a local, single-screen simulation of a small online store from an empty repository. A developer should be able to start a two-minute demo, watch customers place orders, and explain why three sales figures change at different times.
+Build a local, single-screen simulation of a small online store from an empty repository. A developer should be able to start a short demo, watch customers place orders, and explain why sales over the last 10 seconds can fall while cumulative sales rise.
 
 | Question | Measurement |
 | --- | --- |
-| How much had the store sold when the last report ran? | A database query recomputes cumulative sales about every 30 seconds. |
 | How much has the event processor counted so far? | A stream processor updates cumulative sales for each unique confirmed order. |
 | How busy is the store right now? | A sliding window measures revenue and orders in the last 10 seconds, advancing every second. |
 
-The audience includes the developer building the app and readers running it locally for the first time. The browser simulates customers. Real services validate purchases, update stock, publish events, and calculate sales. [PLAN.md](PLAN.md) describes how to build and verify the system in six steps.
+The audience includes the developer building the app and readers running it locally for the first time. The browser simulates customers. Real services validate purchases, update stock, publish events, and calculate sales. [PLAN.md](PLAN.md) describes how to build and verify the system in five steps.
 
 ## What the viewer sees
 
@@ -19,7 +18,7 @@ Design a compact dashboard from scratch. Choose five products and provide a smal
 | Simulation control | Start or Restart and run status |
 | Inventory | Five products with images, prices, available quantities, and stock bars |
 | Live orders | Newest orders first, with time, customer, and total. Keep the current row in view as orders arrive when browsing history. |
-| Sales analytics | Cumulative revenue, order count, and last update for both methods. Overlay the stream line and the stepped batch line on one chart. |
+| Cumulative sales | Revenue, order count, last update time, and a chart of cumulative revenue for the current run |
 | Real-time sales | Revenue and order count over the last 10 seconds, plus a rolling revenue chart updated every second |
 
 Place controls across the top, inventory and live orders side by side, and the two sales views below them. Keep the final charts visible after completion.
@@ -28,15 +27,15 @@ Place controls across the top, inventory and live orders side by side, and the t
 
 1. **Start.** Create a unique simulation ID. Load a fixed catalog, customer pool, and starting quantities. Begin with no orders or sales.
 2. **Observe.** The browser attempts the first purchase immediately, then waits a random interval between attempts. It randomly selects a customer, in-stock products, and quantities for each purchase. Each confirmed order reduces stock and appears in the order list.
-3. **Compare.** The stream total changes as events arrive. The batch total changes roughly every 30 seconds. The rolling figure can fall while cumulative revenue continues to rise.
-4. **Finish.** When all products sell out, stop generating orders, let outstanding work settle, and perform a final batch. Once the last sale leaves the window, rolling revenue and count reach zero. The two cumulative results should agree with confirmed orders.
+3. **Compare.** Each unique confirmed order increases the cumulative count and revenue when Flink processes it. The rolling figure can fall while cumulative revenue continues to rise.
+4. **Finish.** When all products sell out, stop generating orders and wait for all confirmed orders to reach Flink. Once the last sale leaves the window, rolling revenue and count reach zero. Verify the cumulative count and revenue against confirmed orders.
 5. **Restart.** Repeat from the same initial inventory with a new ID and a new random sequence. No manual cleanup or infrastructure restart is required.
 
 Aim for 1–3 minutes per run, including final processing. Order counts and timing vary. Selling the same inventory at fixed prices yields the same final revenue. Correctness is measured against the orders confirmed in that run.
 
 ### How to read the charts
 
-Suppose the only purchases are $80 at second 5 and $45 at second 12. Once both events have arrived, cumulative stream revenue is $125. At second 16, the last 10 seconds contain only the $45 purchase. At second 30, the first completed batch covering both orders shows $125, while the rolling figure has returned to $0. The charts answer different questions about the same two sales.
+Suppose the only purchases are $80 at second 5 and $45 at second 12. Once both events have arrived, cumulative stream revenue is $125. At second 16, the last 10 seconds contain only the $45 purchase. At second 23, both purchases have left the window. Rolling revenue is $0 and cumulative revenue remains $125. The charts answer different questions about the same two sales.
 
 ## Learning outcomes
 
@@ -45,9 +44,8 @@ Readers should be able to explain the problem each technique solves, locate its 
 | Topic | Question the project answers |
 | --- | --- |
 | GraphQL | How do typed operations, resolvers, batching, errors, and client caching shape reads and writes? |
-| Microservices | Why do Commerce and Analytics own separate data, and when do they communicate synchronously? |
+| Microservices | Why do Commerce and Analytics own separate data, and why can their views of sales differ temporarily? |
 | Event-driven architecture | How does a committed order reach Kafka via the transactional outbox, and why can delivery repeat? |
-| Batch processing | How does a periodic SQL query recompute totals, and how long can those totals lag? |
 | Stream processing | How does PyFlink maintain cumulative state, handle duplicates, and expire sales from an event-time window? |
 
 Use the dashboard to compare outcomes. Use English and Japanese guides, code links, tests, and diagrams to explain the architecture. Cover Kafka in the event-driven guide and Flink in the stream guide. Explain representative failures and recovery in the guides without adding fault controls to the demo.
@@ -65,8 +63,8 @@ Use the dashboard to compare outcomes. Use English and Japanese guides, code lin
 - [ ] A new reader can follow the English or Japanese README to start the local system and complete a demo without editing data.
 - [ ] Start runs the full simulation unattended. The dashboard fits the target desktop viewport and the order list preserves the reading position as new orders arrive.
 - [ ] Confirmed quantities explain all stock changes. Inventory stays nonnegative, and retries do not create extra orders.
-- [ ] The batch and stream charts visibly update at different rates. The rolling chart reflects the last 10 seconds even when demand stops.
-- [ ] Final cumulative counts and revenue from both paths match Commerce for the same simulation. Failures or unfinished work cannot appear as a successful run.
+- [ ] Each unique order contributes once to cumulative sales. After 10 seconds without purchases, the rolling count and revenue return to zero while cumulative sales stay unchanged.
+- [ ] The final stream count and revenue match Commerce for the same simulation. Failures or unfinished work cannot appear as a successful run.
 - [ ] A second run begins with clean charts and initial stock. Delayed events from earlier runs cannot affect it.
 - [ ] Tests exercise the real data paths and the edge cases in [PLAN.md](PLAN.md). Type checks, builds, and generated-client checks pass.
-- [ ] Both language editions cover all five topics, the system architecture, and data consistency.
+- [ ] Both language editions cover all four topics, the system architecture, and data consistency.
