@@ -182,11 +182,49 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 **Deliverable.** Publish a durable event for each confirmed purchase through a transactional outbox.
 
-- Add the Kafka broker to Compose and provision the topic. Create the outbox migration with an event ID, unique order reference, JSON payload, creation time, and nullable publication time. Define a stable event ID, event type, simulation ID, order ID, event timestamp, order total, and line items. Publish the contract as JSON Schema and include a valid example.
-- Insert the event into the Commerce outbox in the order transaction. Enforce one creation event per order. A rollback or idempotent replay must never create an extra event.
-- Run a single non-overlapping relay inside Commerce. Read pending rows, publish JSON, and mark each row sent only after Kafka acknowledges it. Retry pending rows with the original event ID. Validate producer and consumer fixtures against the same schema.
+**Review workflow.** Merge 3.1–3.7 in order, one PR per subsection. Include tests with each change and apply the completion checks below. Each PR must be verifiable with only the preceding PRs in place. Step 3 ends at a test consumer. PyFlink deduplication and sales aggregation belong to Step 4.
 
-**Verify.** Use a test consumer with real Kafka. Check rollback, replay, failed publication, and recovery. Simulate failure after acknowledgement but before marking a row sent. Expect possible duplicate delivery with the same ID.
+### 3.1 Define the OrderCreated contract
+
+- Publish a JSON Schema and a valid example in `contracts/events/`. Include a stable event ID, event type, simulation ID, order ID, UTC confirmation time, total in cents, and line items with product ID, quantity, and unit price in cents.
+
+**Verify.** Validate producer and consumer fixtures against the same schema. Reject missing IDs, invalid timestamps, and fractional cents.
+
+### 3.2 Store pending events in Commerce
+
+- Add a Drizzle migration for the outbox with an event ID primary key, a unique foreign key to the order, a JSON payload, creation time, and nullable publication time. Support reading pending rows and marking a row as published.
+
+**Verify.** Apply migrations to fresh and existing Commerce databases. With PostgreSQL fixtures, reject duplicate event IDs and second events for the same order. Mark one row published and confirm only pending rows remain in the next read.
+
+### 3.3 Commit the event with the order
+
+- Insert one pending event in the existing order transaction alongside the order, line items, and stock changes. Build the payload from the saved order's `confirmedAt`, `totalCents`, and confirmed lines. Reuse the original order on replay.
+
+**Verify.** Through GraphQL against PostgreSQL, check that sequential and concurrent retries produce one order, one stock deduction, and one schema-valid event with the original ID and payload. Check that rejected purchases leave no event. Force the outbox insert to fail and confirm the order, items, and stock changes all roll back.
+
+### 3.4 Provision Kafka and the order topic
+
+- Add a pinned single KRaft broker to Compose with a readiness check. Provision `order-created` with one partition and replication factor one.
+
+**Verify.** Start Compose from a clean volume and inspect the topic metadata from the host. Restart the broker and rerun provisioning to confirm the same topic remains usable.
+
+### 3.5 Publish an event from Node.js
+
+- Use the Confluent JavaScript client in Commerce to publish a supplied event as JSON. Report success only after Kafka acknowledges delivery and propagate failures to the caller.
+
+**Verify.** Use a test double to delay or reject acknowledgement. With real Kafka and the project's Node.js version, send the 3.1 example and have a test consumer validate the received JSON against the schema and compare it with the original payload.
+
+### 3.6 Relay pending events inside Commerce
+
+- Start a single polling relay with Commerce and stop it on shutdown. Prevent overlapping polls. Publish each stored payload through the producer and set the publication time only after acknowledgement. Retry pending rows with the original event ID.
+
+**Verify.** Use test doubles to hold a poll open and check that no second poll starts. Check that failed sends and failed database updates after acknowledgement both cause a retry with the same ID. Confirm successful rows are skipped and shutdown stops polling.
+
+### 3.7 Verify delivery and recovery end to end
+
+- Exercise the GraphQL purchase path through PostgreSQL, the Commerce relay, and real Kafka. Use a test consumer to compare received events with confirmed orders and their outbox rows.
+
+**Verify.** Stop Kafka, confirm a purchase, and replay it. Check that one row stays pending and reaches the consumer after recovery. Simulate a failure after acknowledgement but before recording publication. Verify that redelivery preserves the event ID and payload, the row eventually becomes published, and each confirmed order maps to one distinct event ID even when delivery repeats.
 
 ## Step 4 — Stream processing
 
