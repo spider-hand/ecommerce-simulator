@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as api from '../../src/api-client/commerce/graphql/simulation'
+import { SalesApi } from '../../src/api-client/analytics/rest'
 import * as autoPurchase from '../../src/hooks/useAutoPurchase'
 import { closeSimulation, getSimulation } from '../../src/api-client/commerce/graphql/simulation'
 import { App } from '../../src/App'
@@ -16,6 +17,7 @@ afterEach(() => {
 
 it('updates inventory and shows purchases newest first', async () => {
   // Keep the three manual orders isolated from automatic purchases.
+  vi.spyOn(SalesApi.prototype, 'getSales').mockImplementation(async ({ simulationId }) => ({ simulationId, status: 'pending', sales: null }))
   vi.spyOn(autoPurchase, 'useAutoPurchase').mockReturnValue({ phase: 'Running', error: '' })
   const cache = new QueryClient()
   render(createElement(QueryClientProvider, { client: cache }, createElement(App)))
@@ -51,11 +53,13 @@ it('updates inventory and shows purchases newest first', async () => {
 
 it('closes after sellout and restarts with fresh inventory and orders', async () => {
   // Use the real browser client, Commerce and seeded PostgreSQL inventory.
+  const sales = vi.spyOn(SalesApi.prototype, 'getSales').mockRejectedValue(Error('Analytics unavailable'))
   const cache = new QueryClient()
   render(createElement(QueryClientProvider, { client: cache }, createElement(App)))
 
   // Run unattended through the final close response.
   fireEvent.click(screen.getByText('Start'))
+  await screen.findByText(/Could not update sales/)
   await screen.findByText('Completed', {}, { timeout: 150000 })
 
   // Reconcile every line of every confirmed order with the stock reduction.
@@ -82,6 +86,14 @@ it('closes after sellout and restarts with fresh inventory and orders', async ()
     expect(sold.get(product.id)).toBe(product.initialQuantity - quantity)
   }
 
+  // Recover Analytics after sellout. The completed run still receives updates.
+  sales.mockImplementation(async ({ simulationId }) => simulationId === id
+    ? { simulationId, status: 'ready', sales: { revenueCents: 8800, orderCount: 2, updatedAt: '2026-01-01T12:00:00Z' } }
+    : { simulationId, status: 'pending', sales: null })
+  const summary = within(screen.getByRole('region', { name: 'Cumulative sales' }))
+  await summary.findByText('$88.00', {}, { timeout: 4000 })
+  expect(summary.queryByRole('alert')).toBeNull()
+
   // Hold the next customer lookup so the initial display cannot race the first purchase.
   const ready = Promise.withResolvers<void>()
   const loadCustomers = api.getCustomerIds
@@ -96,6 +108,9 @@ it('closes after sellout and restarts with fresh inventory and orders', async ()
   expect(active).toHaveLength(1)
   const nextId = active[0].queryKey[1] as string
   expect(nextId).not.toBe(id)
+  expect(sales).toHaveBeenCalledWith({ simulationId: nextId }, expect.anything())
+  expect(screen.getByText('Waiting for sales data')).toBeTruthy()
+  expect(screen.queryByText('$88.00')).toBeNull()
   expect(within(screen.getByRole('region', { name: 'Live orders' })).getAllByRole('listitem')).toHaveLength(1)
 
   for (const { product } of run.inventory) {

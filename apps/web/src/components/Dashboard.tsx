@@ -1,3 +1,4 @@
+import { CumulativeSales } from './CumulativeSales'
 import { Header } from './Header'
 import { useAutoPurchase } from '../hooks/useAutoPurchase'
 import { OrderList } from './OrderList'
@@ -43,6 +44,7 @@ export function Dashboard({ initial, onRestart, restarting, restartFailed }: Pro
         </section>
 
         <OrderList orders={simulation.orders} />
+        <CumulativeSales simulationId={initial.id} />
       </div>
     </>
   )

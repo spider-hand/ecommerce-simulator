@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Dashboard } from '../../../src/components/Dashboard'
+import { CumulativeSales } from '../../../src/components/CumulativeSales'
 import { Inventory } from '../../../src/components/Inventory'
 import type { DashboardSnapshotFragment } from '../../../src/api-client/commerce/graphql/operations.generated'
 import { useAutoPurchase } from '../../../src/hooks/useAutoPurchase'
@@ -9,6 +10,7 @@ import { useSimulation } from '../../../src/hooks/useSimulation'
 
 vi.mock('../../../src/hooks/useSimulation')
 vi.mock('../../../src/hooks/useAutoPurchase')
+vi.mock('../../../src/components/CumulativeSales', () => ({ CumulativeSales: vi.fn(() => null) }))
 vi.mock('../../../src/components/OrderList', () => ({ OrderList: vi.fn(() => null) }))
 vi.mock('../../../src/components/Inventory', () => ({ Inventory: vi.fn(() => null) }))
 
@@ -55,6 +57,18 @@ it.each(['Running', 'Retrying', 'Finishing', 'Error'] as const)('hides Restart d
 
   // Restart is unavailable.
   expect(screen.queryByRole('button', { name: 'Restart' })).toBeNull()
+})
+
+it.each(['Running', 'Completed'] as const)('keeps sales connected while %s', phase => {
+  // Use the same simulation before and after sellout.
+  vi.mocked(useSimulation).mockReturnValue({ simulation: initial, isGetSimulationError: false })
+  vi.mocked(useAutoPurchase).mockReturnValue({ phase, error: '' })
+
+  // Render the dashboard in the selected phase.
+  render(createElement(Dashboard, props))
+
+  // The sales panel still receives the current ID.
+  expect(vi.mocked(CumulativeSales).mock.calls.at(-1)?.[0].simulationId).toBe(initial.id)
 })
 
 it('disables Restart while pending and offers another attempt after failure', () => {
