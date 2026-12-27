@@ -36,7 +36,7 @@ flowchart TD
 | `apps/web/` | React, TypeScript, Vite, CSS, TanStack Query, Apache ECharts, graphql-request, GraphQL Code Generator, OpenAPI Generator with `typescript-fetch` |
 | `apps/commerce/` | Node.js, TypeScript, Fastify, GraphQL Yoga, Drizzle, PostgreSQL, Confluent JavaScript client for Kafka |
 | `apps/analytics/` | Node.js, TypeScript, Fastify REST API, OpenAPI, Drizzle, PostgreSQL |
-| `jobs/flink/` | Python, PyFlink DataStream API, Kafka source, JDBC sink, PostgreSQL driver, pytest |
+| `apps/flink/` | Python, PyFlink DataStream API, Kafka source, JDBC sink, PostgreSQL driver, pytest |
 | `apps/commerce/src/events/` | Shared JSON Schema and example payload for `OrderCreated` |
 | `compose.yaml` | Web, Commerce, Analytics, PostgreSQL with separate databases and roles, single KRaft Kafka broker, Flink JobManager and TaskManager |
 

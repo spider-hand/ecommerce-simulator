@@ -9,6 +9,12 @@ x-api-environment: &api-environment
   LISTEN_HOST: 0.0.0.0
   WEB_PORT: ${WEB_PORT:-5173}
 
+x-flink: &flink
+  build: ./apps/flink
+  environment:
+    FLINK_PROPERTIES: |
+      jobmanager.rpc.address: jobmanager
+
 services:
   web:
     build: .
@@ -64,6 +70,35 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+
+  jobmanager:
+    <<: *flink
+    command: jobmanager
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/overview"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  taskmanager:
+    <<: *flink
+    command: taskmanager
+    depends_on:
+      jobmanager:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import json, sys, urllib.request
+
+          with urllib.request.urlopen("http://jobmanager:8081/overview", timeout=2) as response:
+              sys.exit(json.load(response)["slots-total"] < 1)
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
   kafka:
     image: apache/kafka:4.2.0@sha256:9516fb7634bad307d17c33b589fde9023003b0cb761374f500002b980a3149b9

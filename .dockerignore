@@ -4,6 +4,7 @@
 !pnpm-workspace.yaml
 !tsconfig.base.json
 !apps/
+apps/flink/
 **/node_modules
 **/dist
 **/coverage
