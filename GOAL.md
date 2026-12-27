@@ -1,11 +1,13 @@
 # ecommerce-simulator | Project goals
 
-Build a local, single-screen simulation of a small online store from an empty repository. A developer should be able to start a short demo, watch customers place orders, and explain why sales over the last 10 seconds can fall while cumulative sales rise.
+Build a local, single-screen simulation of a small online store from an empty repository. A developer should be able to run a short demo, compare revenue with order volume over time, and identify the products selling fastest.
 
 | Question | Measurement |
 | --- | --- |
-| How much has the event processor counted so far? | A stream processor updates cumulative sales for each unique confirmed order. |
-| How much has Flink processed recently? | A sliding window measures revenue and orders processed in the last 10 seconds, advancing every second. |
+| When did sales rise or fall? | Revenue from orders confirmed in each second. |
+| When did customers place the most orders? | Number of distinct orders confirmed in each second. |
+| How much has the store earned so far? | Running sum of per-second revenue since the start of the simulation. |
+| Which products are selling fastest? | Units sold per product in the last 10 seconds, ranked from highest to lowest and refreshed every second. |
 
 The audience includes the developer building the app and readers running it locally for the first time. The browser simulates customers. Real services validate purchases, update stock, publish events, and calculate sales. [PLAN.md](PLAN.md) describes how to build and verify the system in five steps.
 
@@ -18,24 +20,34 @@ Design a compact dashboard from scratch. Choose five products and provide a smal
 | Simulation control | Start or Restart and run status |
 | Inventory | Five products with images, prices, available quantities, and stock bars |
 | Live orders | Newest orders first, with time, customer, and total. Keep the current row in view as orders arrive when browsing history. |
-| Cumulative sales | Revenue, order count, last update time, and a chart of cumulative revenue for the current run |
-| Real-time sales | Revenue and order count over the last 10 seconds, plus a rolling revenue chart updated every second |
+| Revenue per second | Bar chart of sales in each one-second interval |
+| Orders per second | Bar chart of order counts over the same intervals |
+| Cumulative revenue | Line chart of revenue since the run began |
+| Best sellers | Latest ranking by units sold in the last 10 seconds |
 
-Place controls across the top, inventory and live orders side by side, and the two sales views below them. Keep the final charts visible after completion.
+Keep the controls at the top and inventory and live orders side by side. Align the three charts on the same time axis. Show order counts only as a per-second series. Keep the results visible after completion.
 
 ## One run
 
 1. **Start.** Create a unique simulation ID. Load a fixed catalog, customer pool, and starting quantities. Begin with no orders or sales.
 2. **Observe.** The browser attempts the first purchase immediately, then waits a random interval between attempts. It randomly selects a customer, in-stock products, and quantities for each purchase. Each confirmed order reduces stock and appears in the order list.
-3. **Compare.** Each unique confirmed order increases the cumulative count and revenue when Flink processes it. The rolling figure can fall while cumulative revenue continues to rise.
-4. **Finish.** When all products sell out, stop generating orders and wait for all confirmed orders to reach Flink. Once the last sale leaves the window, rolling revenue and count reach zero. Verify the cumulative count and revenue against confirmed orders.
-5. **Restart.** Repeat from the same initial inventory with a new ID and a new random sequence. No manual cleanup or infrastructure restart is required.
+3. **Compare.** Refresh the charts and ranking automatically. Use the time Commerce confirmed each order (`confirmedAt`) so orders delivered together by Kafka still appear in their original seconds. Show zero revenue and zero orders for empty seconds and carry the cumulative revenue forward.
+4. **Finish.** When all products sell out, stop generating purchases and wait for the final sales results. Compare the sum of per-second revenue with the confirmed order totals in Commerce. Keep the completed run available for review.
+5. **Restart.** Begin with fresh inventory, a new simulation ID, empty charts and no ranked products. Previous results must stay isolated. Running `make down` removes the simulator's data.
 
 Aim for 1–3 minutes per run, including final processing. Order counts and timing vary. Selling the same inventory at fixed prices yields the same final revenue. Correctness is measured against the orders confirmed in that run.
 
-### How to read the charts
+### How to read the results
 
-Suppose Flink processes two purchases, $80 at second 5 and $45 at second 12. Once both events have arrived, cumulative stream revenue is $125. At second 16, the last 10 seconds contain only the $45 purchase. At second 23, both purchases have left the window. Rolling revenue is $0 and cumulative revenue remains $125. The charts answer different questions about the same two sales.
+Suppose two orders for $30 and $50 are confirmed during second 5 and another for $45 during second 12. The first two orders include three units of one product between them. The last order contains one unit of another product.
+
+| Time since start | Revenue per second | Orders per second | Cumulative revenue |
+| --- | ---: | ---: | ---: |
+| Second 5 | $80 | 2 | $80 |
+| Each second from 6 through 11 | $0 | 0 | $80 |
+| Second 12 | $45 | 1 | $125 |
+
+At second 13, both products appear in the ranking, with three units ahead of one. At second 16, only the product sold during second 12 remains in the last 10 seconds. Cumulative revenue stays at $125.
 
 ## Learning outcomes
 
@@ -46,9 +58,9 @@ Readers should be able to explain the problem each technique solves, locate its 
 | GraphQL | How do typed operations, resolvers, batching, errors, and client caching shape reads and writes? |
 | Microservices | Why do Commerce and Analytics own separate data, and why can their views of sales differ temporarily? |
 | Event-driven architecture | How does a committed order reach Kafka via the transactional outbox, and why can delivery repeat? |
-| Stream processing | How does PyFlink maintain cumulative state, handle duplicates, and expire sales from a processing-time window? |
+| Stream processing | How does PyFlink deduplicate orders, group them by confirmation time and correct window results when orders arrive late? |
 
-Use the dashboard to compare cumulative and rolling sales. Explore failure and recovery through tests.
+Use the dashboard to compare one-second sales intervals with the overlapping 10-second windows used for best sellers. Explore failure and recovery through tests.
 
 ## Scope limits
 
@@ -63,8 +75,10 @@ Use the dashboard to compare cumulative and rolling sales. Explore failure and r
 - [ ] A new reader can follow the README to start the local system and complete a demo without editing data.
 - [ ] Start runs the full simulation unattended. The dashboard fits the target desktop viewport and the order list preserves the reading position as new orders arrive.
 - [ ] Confirmed quantities explain all stock changes. Inventory stays nonnegative, and retries do not create extra orders.
-- [ ] Each unique order contributes once to cumulative sales. After 10 seconds without purchases, the rolling count and revenue return to zero while cumulative sales stay unchanged.
-- [ ] The final stream count and revenue match Commerce for the same simulation. Failures or unfinished work cannot appear as a successful run.
-- [ ] A second run begins with clean charts and initial stock. Delayed events from earlier runs cannot affect it.
+- [ ] Each unique order contributes its total and one order to its confirmation second. Empty seconds show zero for both bars and a flat cumulative line.
+- [ ] Orders accepted within the late arrival allowance correct the affected seconds and subsequent cumulative revenue without double counting.
+- [ ] The ranking refreshes every second, shows only products sold in the latest 10-second window and orders them by units sold. Products disappear when their last sale leaves the window.
+- [ ] Final revenue matches Commerce for the same simulation. Failures or unfinished work cannot appear as a successful run.
+- [ ] A second run begins with clean charts, an empty ranking and initial stock. Delayed events from earlier runs cannot affect it.
 - [ ] Tests exercise the real data paths and the edge cases in [PLAN.md](PLAN.md). Type checks, builds, and generated-client checks pass.
 - [ ] The README describes the architecture, tech stack, and how to run and stop the simulator.
