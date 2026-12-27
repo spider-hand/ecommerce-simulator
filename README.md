@@ -18,6 +18,30 @@ flowchart TD
     Flink --> ADB
 ```
 
+### Real-time analytics
+
+```mermaid
+flowchart TD
+    A["New order?"]
+
+    A -->|Yes| B["Receive order from Kafka"]
+    A -->|No| C["Scheduled timer fires"]
+
+    B --> D["Set or update timer"]
+    D -->|Order data| E["Event stream"]
+
+    C -->|Tick| E
+    C -.->|Next tick in 1s| C
+
+    E --> F["Watermark advances"]
+
+    F --> G["Aggregate sales"]
+    F --> H["Rank best sellers"]
+
+    style C fill:#fff3cd,stroke:#d6a700,color:#222
+    style D fill:#fff3cd,stroke:#d6a700,color:#222
+```
+
 ## Tech Stack
 
 | Component | Technology |

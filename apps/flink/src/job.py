@@ -5,7 +5,7 @@ from pyflink.datastream.connectors.kafka import KafkaOffsetsInitializer, KafkaSo
 
 from product_sales import product_sales, product_sales_sink
 from sales import sales_history, sales_sink
-from stream import assign_order_time, confirmed_orders
+from stream import confirmed_orders, orders_with_clock
 
 
 JOB_NAME = "confirmed-orders"
@@ -13,6 +13,7 @@ JOB_NAME = "confirmed-orders"
 
 def main():
     env = StreamExecutionEnvironment.get_execution_environment()
+
     source = (
         KafkaSource.builder()
         .set_bootstrap_servers("kafka:19092")
@@ -23,19 +24,15 @@ def main():
         .build()
     )
 
-    # Kafka supplies one JSON message per order event. We set the clock later,
-    # once confirmed_orders has removed invalid messages and duplicate orders.
     messages = env.from_source(source, WatermarkStrategy.no_watermarks(), "order-created")
-    orders = assign_order_time(confirmed_orders(messages))
+    events = orders_with_clock(confirmed_orders(messages))
 
-    # sales_history groups orders into seconds. The sink writes each result to PostgreSQL.
+    # Only real orders should increase the order count.
+    orders = events.filter(lambda event: "orderId" in event)
     sales_history(orders).add_sink(sales_sink())
 
-    # The same orders also feed the ranking. Both branches use confirmedAt
-    # and share the validation, duplicate check and watermark above.
-    product_sales(orders).add_sink(product_sales_sink())
+    product_sales(events).add_sink(product_sales_sink())
 
-    # The calls above describe the pipeline. execute starts processing the stream.
     env.execute(JOB_NAME)
 
 

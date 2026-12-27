@@ -6,7 +6,7 @@ from pyflink.datastream.functions import AggregateFunction, WindowFunction
 from pyflink.datastream.window import SlidingEventTimeWindows
 
 from analytics import analytics_sink
-from stream import ALLOWED_LATENESS_MS
+from stream import ALLOWED_LATENESS_MS, RANKING_WINDOW_MS
 
 
 # One row carries the simulation ID, window end in milliseconds and all product counts.
@@ -46,7 +46,7 @@ def product_sales(orders):
     # Flink adds each order to all ten windows containing its confirmation time.
     return (
         orders.key_by(lambda order: order["simulationId"].lower(), key_type=Types.STRING())
-        .window(SlidingEventTimeWindows.of(Time.seconds(10), Time.seconds(1)))
+        .window(SlidingEventTimeWindows.of(Time.milliseconds(RANKING_WINDOW_MS), Time.seconds(1)))
         .allowed_lateness(ALLOWED_LATENESS_MS)
         .aggregate(CountUnitsSold(), ProductSalesWindowRow(), output_type=PRODUCT_SALES_ROW)
     )

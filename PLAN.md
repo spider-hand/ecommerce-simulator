@@ -271,30 +271,25 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 4.5 Complete results when orders stop
 
-- Ensure the final nonempty seconds reach Analytics even when the order stream falls idle. Keep the latest ranking and completed charts available for review. Show an empty ranking when the latest evaluated window contains no sales.
+- Use Flink processing-time timers to advance the watermark during gaps between orders. Keep the one-second watermark delay, three-second correction period and confirmation times from 4.3. Exclude clock ticks from revenue and order counts.
+- Keep the sales history after sellout. When the last sale leaves the ten-second window, replace the ranking with an empty JSON object. Stop ticking after the correction period and restart on the next order.
 
-**Verify.** Stop after a single purchase. Check that its revenue and order count appear without another purchase and that the completed run remains visible.
+**Verify.** Leave Kafka running after a single purchase. Check that its revenue and order count appear without another purchase and remain after the ranking clears. Place another order and check that the ranking resumes with only the new units.
 
-### 4.6 Restore the job from a checkpoint
-
-- Configure checkpoints for Kafka source positions, deduplication state and both event-time window calculations.
-
-**Verify.** Complete a checkpoint, write another result through JDBC and interrupt the job before the next checkpoint. Restore and replay the order. Compare per-second rows, cumulative revenue and the latest ranking with an uninterrupted run.
-
-### 4.7 Serve sales history and the latest ranking
+### 4.6 Serve sales history and the latest ranking
 
 - Extend Analytics REST and OpenAPI to return per-second revenue, per-second order counts and SQL-derived cumulative revenue in chronological order for the requested simulation. Serve only its latest best sellers. Regenerate the web client.
 
 **Verify.** Cover handler branches with test doubles. Exercise both views against PostgreSQL with two simulations. Check isolation, time ordering, corrected cumulative values and ranking order. Type-check the regenerated client.
 
-### 4.8 Display three charts and the latest ranking
+### 4.7 Display three charts and the latest ranking
 
 - Use the generated client, existing polling and Apache ECharts. Plot revenue and order counts as two bar charts and cumulative revenue as a line chart on the same time scale.
 - Fill missing seconds with zero revenue and zero orders, carrying cumulative revenue forward. Refresh best sellers every second. Preserve the completed results until restart.
 
 **Verify.** Check empty seconds, an accepted late correction and a product leaving the ranking. Restart and confirm that no previous bars, line points or ranked products remain.
 
-### 4.9 Reconcile stream results with confirmed orders
+### 4.8 Reconcile stream results with confirmed orders
 
 - Trace Commerce orders through Kafka, PyFlink and Analytics. Include a delayed event from a prior simulation and check that it leaves the selected simulation unchanged.
 
