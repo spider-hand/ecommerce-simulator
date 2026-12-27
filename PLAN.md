@@ -38,9 +38,9 @@ flowchart TD
 | `apps/analytics/` | Node.js, TypeScript, Fastify REST API, OpenAPI, Drizzle, PostgreSQL |
 | `jobs/flink/` | Python, PyFlink DataStream API, Kafka source, JDBC sink, PostgreSQL driver, pytest |
 | `apps/commerce/src/events/` | Shared JSON Schema and example payload for `OrderCreated` |
-| `compose.yaml` | PostgreSQL with separate databases and roles, single KRaft Kafka broker, Flink JobManager and TaskManager |
+| `compose.yaml` | Web, Commerce, Analytics, PostgreSQL with separate databases and roles, single KRaft Kafka broker, Flink JobManager and TaskManager |
 
-Run the web app and Node.js services locally with pnpm workspaces. Keep Python, the JVM, and connector JARs inside Docker. Choose a supported Node.js LTS release and a compatible PostgreSQL release. Pin the runtime, package manager, dependencies, and container images. Verify the producer with Node.js in Step 3 and smoke-test the Flink connector versions together in Step 4. Keep one topic, `order-created`, with one partition and replication factor one for the local demo.
+Run the demo with Make and Docker Compose. Build the web app and Node.js services from the pnpm workspace inside Docker. Keep Python, the JVM, and connector JARs inside Docker. Choose a supported Node.js LTS release and a compatible PostgreSQL release. Pin the runtime, package manager, dependencies, and container images. Verify the producer with Node.js in Step 3 and smoke-test the Flink connector versions together in Step 4. Keep one topic, `order-created`, with one partition and replication factor one for the local demo.
 
 ## Step 1 — Build the store and simulator from scratch
 
@@ -203,7 +203,14 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 **Verify.** Through GraphQL against PostgreSQL, check that sequential and concurrent retries produce one order, one stock deduction, and one schema-valid event with the original order ID and payload. Check that rejected purchases leave no event. Force the outbox insert to fail and confirm the order, items, and stock changes all roll back.
 
-### 3.4 Provision Kafka and the order topic
+### 3.4.1 Run the existing demo with Docker Compose
+
+- Containerize Web, Commerce and Analytics alongside PostgreSQL. Replace `db:up` and `db:down` with `make up` and `make down`. Run migrations and seed the catalog automatically. Wait for service readiness. Preserve data across container restarts and remove the project's Compose volumes on `make down`.
+- Document the single startup and shutdown workflow in the README.
+
+**Verify.** Start from an empty volume without host Node.js or pnpm. Confirm orders and stock changes in the browser. Verify that `make down` removes the volumes and the next `make up` restores the catalog and customers with no previous simulations, orders or outbox events. Keep PostgreSQL-only integration tests independent of the apps.
+
+### 3.4.2 Provision Kafka and the order topic
 
 - Add a pinned single KRaft broker to Compose with a readiness check. Provision `order-created` with one partition and replication factor one.
 

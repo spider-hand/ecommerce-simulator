@@ -29,21 +29,10 @@ flowchart TD
 
 ## Getting Started
 
-Requires [Node.js](https://nodejs.org/en/download) 24.24.0, [pnpm](https://pnpm.io/installation) 10.32.1, and [Docker](https://docs.docker.com/get-docker/) with Compose v2.23.1 or later.
+Requires Make and [Docker](https://docs.docker.com/get-docker/) with Compose v2.23.1 or later.
 
-Run from the repository root on first use. `pnpm db:up` starts PostgreSQL and provisions separate databases and roles for Commerce and Analytics, including on existing volumes. `pnpm db:migrate` applies both services' migrations.
-
-```sh
-pnpm install --frozen-lockfile
-pnpm db:up
-pnpm db:migrate
-pnpm db:seed
-pnpm dev
-```
-
-Open [localhost:5173](http://localhost:5173/) and select **Start**. Select **Restart** to run again with fresh stock.
-
-- **Stop** — Press `Ctrl+C`, then run `pnpm db:down`.
-- **Start again** — Run `pnpm db:up`, then `pnpm dev`.
+1. Run `make up` from the repository root.
+2. Open [localhost:5173](http://localhost:5173/) and select **Start**. Select **Restart** to run again with fresh stock.
+3. Run `make down` to stop the simulator and **delete all demo data**.
 
 To change ports, copy [.env.example](.env.example) to `.env` and edit the port values before startup.
