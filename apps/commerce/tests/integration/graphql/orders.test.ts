@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
+import { Ajv2020 } from 'ajv/dist/2020.js'
+import { fullFormats } from 'ajv-formats/dist/formats.js'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { createApp } from '../../../src/app.ts'
-import { inventory, orderItems, orders } from '../../../src/db/schema.ts'
+import { inventory, orderItems, orders, outbox } from '../../../src/db/schema.ts'
 import type { OrderRequest } from '../../../src/domain/orders.ts'
+import schema from '../../../src/events/order-created.schema.json' with { type: 'json' }
 import { simulationRepository } from '../../../src/repository/simulations.ts'
 import { startPostgres } from '../postgres.ts'
 
@@ -22,7 +25,30 @@ test('GraphQL orders', async t => {
   const app = createApp(5173, db)
   t.after(() => app.close())
 
-  async function purchase(input: OrderRequest) {
+  const validateEvent = new Ajv2020({ formats: fullFormats }).compile(schema)
+
+  async function assertPendingEvent(orderId: string) {
+    const [order] = await db.select().from(orders).where(eq(orders.id, orderId))
+    const lines = await db.select().from(orderItems).where(eq(orderItems.orderId, orderId)).orderBy(orderItems.productId)
+    const events = await db.select().from(outbox).where(eq(outbox.orderId, orderId))
+
+    assert.equal(events.length, 1)
+
+    const [event] = events
+
+    assert.equal(event.publishedAt, null)
+    assert.ok(validateEvent(event.payload), JSON.stringify(validateEvent.errors))
+    assert.deepEqual(event.payload, {
+      eventType: 'OrderCreated',
+      simulationId: order.simulationId,
+      orderId,
+      confirmedAt: order.confirmedAt.toISOString(),
+      totalCents: order.totalCents,
+      items: lines.map(({ productId, quantity, unitPriceCents }) => ({ productId, quantity, unitPriceCents })),
+    })
+  }
+
+  async function submitPurchase(input: OrderRequest) {
     const query = `mutation Buy($input: PurchaseInput!) {
       purchase(input: $input) { id simulationId customerId confirmedAt totalCents }
     }`
@@ -33,7 +59,11 @@ test('GraphQL orders', async t => {
 
     assert.equal(response.statusCode, 200)
 
-    const result = response.json()
+    return response.json()
+  }
+
+  async function purchase(input: OrderRequest) {
+    const result = await submitPurchase(input)
 
     if (result.errors) {
       const expected = result.errors[0].message === 'Insufficient stock' ? 'INSUFFICIENT_STOCK' : 'PURCHASE_REJECTED'
@@ -71,6 +101,7 @@ test('GraphQL orders', async t => {
   async function snapshot() {
     return {
       orders: await db.select().from(orders).orderBy(orders.id),
+      events: await db.select().from(outbox).orderBy(outbox.orderId),
       items: await db.select().from(orderItems).orderBy(orderItems.orderId, orderItems.productId),
       stock: await db.select().from(inventory).orderBy(inventory.simulationId, inventory.productId),
     }
@@ -88,7 +119,7 @@ test('GraphQL orders', async t => {
     // Submit the lines in reverse product ID order.
     const order = await purchase(request)
 
-    // Check the persisted header, price snapshots and both deductions.
+    // Check the persisted header, price snapshots, pending event and both deductions.
     const { items, ...header } = request
 
     assert.deepEqual(order, {
@@ -102,6 +133,8 @@ test('GraphQL orders', async t => {
       { orderId: order.id, ...items[1], unitPriceCents: 5900 },
       { orderId: order.id, ...items[0], unitPriceCents: 2900 },
     ])
+
+    await assertPendingEvent(order.id)
 
     const stock = await simulations.inventory(request.simulationId)
     assert.equal(stock.find(row => row.product.id === 'keyboard')?.quantity, 199)
@@ -121,8 +154,28 @@ test('GraphQL orders', async t => {
     await assert.rejects(purchase({ ...request, items: [...request.items, { productId: 'missing', quantity: 1 }] }), /Unknown product/)
     await assert.rejects(purchase({ ...request, items: [request.items[1], { productId: 'mouse', quantity: 201 }] }), /Insufficient stock/)
 
-    // No order, line or stock row may have changed.
+    // No order, line, event or stock row may have changed.
     assert.deepEqual(await snapshot(), before)
+  })
+
+  await t.test('rolls back the entire purchase when the outbox insert fails', async () => {
+    // Reject new outbox rows without checking events from previous simulations.
+    const request = await start()
+    const before = await snapshot()
+
+    await client.query('ALTER TABLE outbox ADD CONSTRAINT reject_event CHECK (false) NOT VALID')
+
+    try {
+      // Submit an otherwise valid purchase through GraphQL.
+      const result = await submitPurchase(request)
+
+      // The mutation fails and no part of the purchase survives.
+      assert.equal(result.data, null)
+      assert.deepEqual(result.errors[0].path, ['purchase'])
+      assert.deepEqual(await snapshot(), before)
+    } finally {
+      await client.query('ALTER TABLE outbox DROP CONSTRAINT reject_event')
+    }
   })
 
   await t.test('only the simulation and key identify a confirmed purchase, even after closure', async () => {
@@ -146,6 +199,7 @@ test('GraphQL orders', async t => {
     assert.deepEqual(closedRetry, order)
     assert.deepEqual(emptyRetry, order)
     assert.deepEqual(await snapshot(), before)
+    await assertPendingEvent(order.id)
 
     // Start a fresh simulation with the same key.
     const next = await start()
@@ -164,8 +218,9 @@ test('GraphQL orders', async t => {
     // Submit the same key on two HTTP requests.
     const [first, second] = await Promise.all([purchase(request), purchase(request)])
 
-    // Both callers receive the same confirmation and one unit is sold.
+    // Both callers receive the same confirmation, with one event and one deduction.
     assert.deepEqual(second, first)
+    await assertPendingEvent(first.id)
     assert.equal((await db.select().from(orders).where(eq(orders.simulationId, request.simulationId))).length, 1)
     assert.equal((await simulations.inventory(request.simulationId)).find(row => row.product.id === 'mouse')?.quantity, 0)
   })

@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
-import { customers, inventory, orderItems, orders, products, simulations } from '../db/schema.ts'
+import { customers, inventory, orderItems, orders, outbox, products, simulations } from '../db/schema.ts'
 import { orderQuantities, PurchaseError, type OrderRequest } from '../domain/orders.ts'
 import { uuidPattern } from '../utils/uuid.ts'
 
@@ -110,6 +110,18 @@ export function orderRepository(db: NodePgDatabase) {
             .set({ quantity: sql`${inventory.quantity} - ${line.quantity}` })
             .where(and(eq(inventory.simulationId, simulationId), eq(inventory.productId, line.productId)))
         }
+
+        await tx.insert(outbox).values({
+          orderId: order.id,
+          payload: {
+            eventType: 'OrderCreated',
+            simulationId: order.simulationId,
+            orderId: order.id,
+            confirmedAt: order.confirmedAt.toISOString(),
+            totalCents: order.totalCents,
+            items: lines,
+          },
+        })
 
         return order
       }, { isolationLevel: 'read committed' })
