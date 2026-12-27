@@ -238,14 +238,63 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 **Deliverable.** Track cumulative sales and see sales over the last 10 seconds change every second.
 
-- Create a Docker image with Python, PyFlink, the JVM, Kafka and JDBC connectors, and the PostgreSQL driver. Add a JobManager and TaskManager to Compose. Verify that one event reaches an Analytics table before building the full job.
-- Run one continuous PyFlink job. Read Kafka, validate events, assign event timestamps, and deduplicate by order ID within each simulation before branching. Retain deduplication state across replay for the supported run lifetime.
-- Maintain cumulative count and revenue keyed by simulation. Separately compute event-time sliding windows of 10 seconds with a one-second slide. Use half-open intervals and document allowed lateness.
-- Write idempotent results via JDBC. Key window rows by simulation and window end. Prevent replayed cumulative snapshots from overwriting newer totals. Configure checkpoints and test restoration.
-- Handle silence explicitly. Supply a progressing event-time watermark during idle periods under a documented lateness bound. A final watermark must advance past the last relevant window after all expected events arrive. Fill missing finalized empty windows with zero. Test this without sending synthetic orders.
-- Extend the Analytics schema and OpenAPI contract with chart history and rolling results. Regenerate the client. Use Apache ECharts to plot cumulative and rolling revenue. Show counts, revenue, and update times for both views. Keep all values scoped to the selected simulation.
+### 4.1 Connect Kafka to Analytics through PyFlink
 
-**Verify.** Test duplicates, out-of-order timestamps, window boundaries, idle input, restart from a checkpoint, and a delayed prior-run event. Reproduce the two-purchase example in GOAL.md. Reconcile the final stream count and revenue with confirmed Commerce orders.
+- Build a Docker image with pinned versions of Python, PyFlink, the JVM, the Kafka and JDBC connectors, and the PostgreSQL driver. Add a JobManager and TaskManager to Compose.
+
+**Verify.** Publish one `OrderCreated` event to Kafka and use a minimal PyFlink job to write it via JDBC to an Analytics test table. Compare the stored values with the event before building the full job.
+
+### 4.2 Validate and deduplicate confirmed orders
+
+- Run one continuous PyFlink job. Read `order-created`, validate events against the shared JSON Schema, and use `confirmedAt` as event time.
+- Deduplicate by order ID within each simulation before branching into cumulative and rolling aggregates. Retain this state across replay for the supported run lifetime.
+
+**Verify.** Feed the job an invalid event, a valid order, a replay of that order, and a second unique order. Check that only the two unique valid orders reach aggregation with their original confirmation times.
+
+### 4.3 Store cumulative sales and history
+
+- Maintain order count and revenue per simulation. Extend the Analytics schema to keep cumulative history alongside the latest totals in `sales`.
+- Write both via JDBC idempotently. Prevent older snapshots from replacing newer totals.
+
+**Verify.** Process two orders between API polls. Check that the existing REST endpoint returns both orders' combined totals and that history retains both updates. Replay the first snapshot and verify that totals stay unchanged and history gains no duplicate.
+
+### 4.4 Compute sliding sales windows
+
+- Compute order count and revenue per simulation every second over the event-time interval `[window end − 10 seconds, window end)`. Document the allowed lateness.
+- Store rolling results via JDBC in Analytics, keyed by simulation ID and window end.
+
+**Verify.** Check that a purchase at the start of a window counts and one at the end does not. Deliver orders out of order within the lateness bound and compare with ordered input. Rewriting a window must leave one row with the expected totals.
+
+### 4.5 Finalize windows when orders stop
+
+- Advance the event-time watermark during idle periods under the documented lateness bound. After all expected events arrive, advance the final watermark past the last relevant window.
+- Fill missing finalized empty windows with zero counts and revenue.
+
+**Verify.** Stop input after one purchase without sending synthetic orders. Check that the purchase expires from the rolling totals, finalized empty windows show zero, and cumulative totals stay unchanged.
+
+### 4.6 Restore the job from a checkpoint
+
+- Configure checkpoints for Kafka source positions, deduplication state, and both aggregates.
+
+**Verify.** Complete a checkpoint, process another order through JDBC, and interrupt the job before the next checkpoint. Restore and replay the order. Compare cumulative totals, history, and rolling rows with an uninterrupted run and check that no order counts twice.
+
+### 4.7 Serve chart history and rolling sales
+
+- Extend the Analytics REST API and OpenAPI contract to serve cumulative history, rolling history, and the latest rolling count, revenue, and update time for the requested simulation. Regenerate the web client.
+
+**Verify.** Cover handler branches with test doubles. Exercise the routes against PostgreSQL with two simulations and check that each response contains only the requested simulation's results in chronological order. Type-check the regenerated client.
+
+### 4.8 Display both sales charts
+
+- Use the generated client and existing polling to plot cumulative and rolling revenue with Apache ECharts. Show count, revenue, and update time for each view.
+
+**Verify.** Check that the rolling chart updates every second and can fall while cumulative revenue stays constant or rises. Switch simulations and confirm that neither view shows values or history from the previous run.
+
+### 4.9 Reconcile stream results with confirmed orders
+
+- Trace confirmed Commerce orders through Kafka, PyFlink, and Analytics. Include a delayed event from a prior simulation and check that it leaves the selected simulation's results unchanged.
+
+**Verify.** Reproduce the two purchases in [GOAL.md](GOAL.md) with $80 at second 5 and $45 at second 12. Check rolling revenue of $45 at second 16 and $0 at second 23. Confirm that cumulative sales remain at two orders and $125 at both times and match the confirmed Commerce orders.
 
 ## Step 5 — Integration and final review
 
