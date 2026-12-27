@@ -37,7 +37,7 @@ flowchart TD
 | `apps/commerce/` | Node.js, TypeScript, Fastify, GraphQL Yoga, Drizzle, PostgreSQL, Confluent JavaScript client for Kafka |
 | `apps/analytics/` | Node.js, TypeScript, Fastify REST API, OpenAPI, Drizzle, PostgreSQL |
 | `jobs/flink/` | Python, PyFlink DataStream API, Kafka source, JDBC sink, PostgreSQL driver, pytest |
-| `contracts/events/` | Shared JSON Schema and example payload for `OrderCreated` |
+| `apps/commerce/src/events/` | Shared JSON Schema and example payload for `OrderCreated` |
 | `compose.yaml` | PostgreSQL with separate databases and roles, single KRaft Kafka broker, Flink JobManager and TaskManager |
 
 Run the web app and Node.js services locally with pnpm workspaces. Keep Python, the JVM, and connector JARs inside Docker. Choose a supported Node.js LTS release and a compatible PostgreSQL release. Pin the runtime, package manager, dependencies, and container images. Verify the producer with Node.js in Step 3 and smoke-test the Flink connector versions together in Step 4. Keep one topic, `order-created`, with one partition and replication factor one for the local demo.
@@ -186,21 +186,22 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 3.1 Define the OrderCreated contract
 
-- Publish a JSON Schema and a valid example in `contracts/events/`. Include a stable event ID, event type, simulation ID, order ID, UTC confirmation time, total in cents, and line items with product ID, quantity, and unit price in cents.
+- Maintain `apps/commerce/src/events/order-created.schema.json` as the shared contract alongside a valid example. Each confirmed order produces exactly one event, so `orderId` identifies the event across retries.
+- Require the literal event type, simulation and order UUIDs, a UTC confirmation time ending in `Z`, a total in cents, and at least one line item with a nonempty product ID, quantity, and unit price in cents. Require positive integers for quantities and money. Reject unknown fields on both orders and items.
 
-**Verify.** Validate producer and consumer fixtures against the same schema. Reject missing IDs, invalid timestamps, and fractional cents.
+**Verify.** Validate producer and consumer fixtures against the shared JSON Schema with Ajv and ajv-formats. Reject missing or unknown fields, invalid IDs and timestamps, empty orders, and invalid quantities or amounts.
 
 ### 3.2 Store pending events in Commerce
 
-- Add a Drizzle migration for the outbox with an event ID primary key, a unique foreign key to the order, a JSON payload, creation time, and nullable publication time. Support reading pending rows and marking a row as published.
+- Add a Drizzle migration for the outbox with an order ID that serves as both primary key and foreign key to the order, a JSON payload, creation time, and nullable publication time. Support reading pending rows and marking a row as published.
 
-**Verify.** Apply migrations to fresh and existing Commerce databases. With PostgreSQL fixtures, reject duplicate event IDs and second events for the same order. Mark one row published and confirm only pending rows remain in the next read.
+**Verify.** Apply migrations to fresh and existing Commerce databases. With PostgreSQL fixtures, reject unknown order IDs and second events for the same order. Mark one row published and confirm only pending rows remain in the next read.
 
 ### 3.3 Commit the event with the order
 
 - Insert one pending event in the existing order transaction alongside the order, line items, and stock changes. Build the payload from the saved order's `confirmedAt`, `totalCents`, and confirmed lines. Reuse the original order on replay.
 
-**Verify.** Through GraphQL against PostgreSQL, check that sequential and concurrent retries produce one order, one stock deduction, and one schema-valid event with the original ID and payload. Check that rejected purchases leave no event. Force the outbox insert to fail and confirm the order, items, and stock changes all roll back.
+**Verify.** Through GraphQL against PostgreSQL, check that sequential and concurrent retries produce one order, one stock deduction, and one schema-valid event with the original order ID and payload. Check that rejected purchases leave no event. Force the outbox insert to fail and confirm the order, items, and stock changes all roll back.
 
 ### 3.4 Provision Kafka and the order topic
 
@@ -216,22 +217,22 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 3.6 Relay pending events inside Commerce
 
-- Start a single polling relay with Commerce and stop it on shutdown. Prevent overlapping polls. Publish each stored payload through the producer and set the publication time only after acknowledgement. Retry pending rows with the original event ID.
+- Start a single polling relay with Commerce and stop it on shutdown. Prevent overlapping polls. Publish each stored payload through the producer and set the publication time only after acknowledgement. Retry pending rows with the original order ID.
 
-**Verify.** Use test doubles to hold a poll open and check that no second poll starts. Check that failed sends and failed database updates after acknowledgement both cause a retry with the same ID. Confirm successful rows are skipped and shutdown stops polling.
+**Verify.** Use test doubles to hold a poll open and check that no second poll starts. Check that failed sends and failed database updates after acknowledgement both cause a retry with the same order ID. Confirm successful rows are skipped and shutdown stops polling.
 
 ### 3.7 Verify delivery and recovery end to end
 
 - Exercise the GraphQL purchase path through PostgreSQL, the Commerce relay, and real Kafka. Use a test consumer to compare received events with confirmed orders and their outbox rows.
 
-**Verify.** Stop Kafka, confirm a purchase, and replay it. Check that one row stays pending and reaches the consumer after recovery. Simulate a failure after acknowledgement but before recording publication. Verify that redelivery preserves the event ID and payload, the row eventually becomes published, and each confirmed order maps to one distinct event ID even when delivery repeats.
+**Verify.** Stop Kafka, confirm a purchase, and replay it. Check that one row stays pending and reaches the consumer after recovery. Simulate a failure after acknowledgement but before recording publication. Verify that redelivery preserves the order ID and payload, the row eventually becomes published, and each confirmed order has exactly one outbox row even when delivery repeats.
 
 ## Step 4 — Stream processing
 
 **Deliverable.** Track cumulative sales and see sales over the last 10 seconds change every second.
 
 - Create a Docker image with Python, PyFlink, the JVM, Kafka and JDBC connectors, and the PostgreSQL driver. Add a JobManager and TaskManager to Compose. Verify that one event reaches an Analytics table before building the full job.
-- Run one continuous PyFlink job. Read Kafka, validate events, assign event timestamps, and deduplicate by simulation and event ID before branching. Retain deduplication state across replay for the supported run lifetime.
+- Run one continuous PyFlink job. Read Kafka, validate events, assign event timestamps, and deduplicate by order ID within each simulation before branching. Retain deduplication state across replay for the supported run lifetime.
 - Maintain cumulative count and revenue keyed by simulation. Separately compute event-time sliding windows of 10 seconds with a one-second slide. Use half-open intervals and document allowed lateness.
 - Write idempotent results via JDBC. Key window rows by simulation and window end. Prevent replayed cumulative snapshots from overwriting newer totals. Configure checkpoints and test restoration.
 - Handle silence explicitly. Supply a progressing event-time watermark during idle periods under a documented lateness bound. A final watermark must advance past the last relevant window after all expected events arrive. Fill missing finalized empty windows with zero. Test this without sending synthetic orders.
