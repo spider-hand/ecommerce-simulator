@@ -278,7 +278,8 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 4.6 Serve sales history and the latest ranking
 
-- Extend Analytics REST and OpenAPI to return per-second revenue, per-second order counts and SQL-derived cumulative revenue in chronological order for the requested simulation. Serve only its latest best sellers. Regenerate the web client.
+- Return all stored seconds in chronological order from `GET /simulations/{simulationId}/sales`. Include per-second revenue and order counts and SQL-derived running totals for both. Regenerate the web client and read the last row for the existing cumulative display.
+- Serve the latest ten-second ranking separately at `GET /simulations/{simulationId}/best-sellers`. Sort by descending units sold, then ascending product ID. Both endpoints return arrays directly, including an empty array when no results are available.
 
 **Verify.** Cover handler branches with test doubles. Exercise both views against PostgreSQL with two simulations. Check isolation, time ordering, corrected cumulative values and ranking order. Type-check the regenerated client.
 

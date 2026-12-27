@@ -15,7 +15,7 @@ export function useSales(simulationId: string) {
   })
 
   return {
-    sales: data?.sales,
+    sales: data,
     isGetSalesError: isError,
   }
 }

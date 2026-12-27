@@ -6,7 +6,7 @@ import { useSales } from '../../../src/hooks/useSales'
 
 vi.mock('../../../src/hooks/useSales')
 
-const updatedAt = '2026-01-01T12:00:00Z'
+const windowEnd = '2026-01-01T12:00:00Z'
 const panel = createElement(CumulativeSales, { simulationId: 'one' })
 
 afterEach(() => {
@@ -14,8 +14,8 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-it.each([undefined, null])('waits without inventing totals when sales are %s', sales => {
-  // Simulate loading or an explicit pending response.
+it.each([{ sales: undefined }, { sales: [] }])('waits without inventing totals when sales are $sales', ({ sales }) => {
+  // Simulate loading or an empty history.
   vi.mocked(useSales).mockReturnValue({ sales, isGetSalesError: false })
 
   // Open the current simulation.
@@ -28,8 +28,9 @@ it.each([undefined, null])('waits without inventing totals when sales are %s', s
 })
 
 it('displays a stored zero with the latest sales window end', () => {
-  // Return a populated summary with no orders.
-  vi.mocked(useSales).mockReturnValue({ sales: { revenueCents: 0, orderCount: 0, updatedAt }, isGetSalesError: false })
+  // Return a stored second with no orders.
+  const sales = [{ windowEnd, revenueCents: 0, orderCount: 0, cumulativeRevenueCents: 0, cumulativeOrderCount: 0 }]
+  vi.mocked(useSales).mockReturnValue({ sales, isGetSalesError: false })
 
   // Display the summary.
   render(panel)
@@ -38,7 +39,7 @@ it('displays a stored zero with the latest sales window end', () => {
   expect(screen.getByText('$0.00')).toBeTruthy()
   expect(screen.getByText('0')).toBeTruthy()
   expect(screen.getByText('Last updated')).toBeTruthy()
-  expect(screen.getByText(new Date(updatedAt).toLocaleTimeString('en-GB')).getAttribute('datetime')).toBe(updatedAt)
+  expect(screen.getByText(new Date(windowEnd).toLocaleTimeString('en-GB')).getAttribute('datetime')).toBe(windowEnd)
   expect(screen.queryByText('Waiting for sales data')).toBeNull()
 })
 
@@ -57,15 +58,19 @@ it('reports an initial outage without displaying totals', () => {
 
 it('displays the last summary alongside a refresh warning', () => {
   // Supply previously loaded data during an outage.
-  const sales = { revenueCents: 123456, orderCount: 17, updatedAt }
+  const sales = [
+    { windowEnd: '2026-01-01T11:59:59Z', revenueCents: 120000, orderCount: 15, cumulativeRevenueCents: 120000, cumulativeOrderCount: 15 },
+    { windowEnd, revenueCents: 3456, orderCount: 2, cumulativeRevenueCents: 123456, cumulativeOrderCount: 17 },
+  ]
+
   vi.mocked(useSales).mockReturnValue({ sales, isGetSalesError: true })
 
   // Render the failed refresh.
   render(panel)
 
-  // Retain all three fields and mark them as stale.
+  // Show the final row’s cumulative values and time alongside the warning.
   expect(screen.getByRole('alert').textContent).toContain('Could not update sales')
   expect(screen.getByText('$1,234.56')).toBeTruthy()
   expect(screen.getByText('17')).toBeTruthy()
-  expect(screen.getByText(new Date(updatedAt).toLocaleTimeString('en-GB'))).toBeTruthy()
+  expect(screen.getByText(new Date(windowEnd).toLocaleTimeString('en-GB'))).toBeTruthy()
 })

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Analytics
-  version: 1.0.0
+  version: 2.0.0
 servers:
   - url: http://localhost:4001
 paths:
@@ -9,65 +9,108 @@ paths:
     get:
       operationId: getSales
       tags: [Sales]
-      summary: Read the latest cumulative sales for a simulation
+      summary: Read per-second and cumulative sales in chronological order
       parameters:
-        - name: simulationId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+        - $ref: '#/components/parameters/SimulationId'
       responses:
         '200':
-          description: Pending until the first result is stored, including a result of zero.
+          description: Stored seconds only. Empty before the first result.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SalesSummary'
+                type: array
+                items:
+                  $ref: '#/components/schemas/SalesPoint'
         '400':
-          description: Invalid simulation ID
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SalesError'
+          $ref: '#/components/responses/InvalidSimulationId'
         '503':
-          description: Sales data could not be read
+          $ref: '#/components/responses/Unavailable'
+  /simulations/{simulationId}/best-sellers:
+    get:
+      operationId: getBestSellers
+      tags: [Sales]
+      summary: Read the latest ten-second ranking by units sold
+      parameters:
+        - $ref: '#/components/parameters/SimulationId'
+      responses:
+        '200':
+          description: Descending quantity, then ascending product ID. Empty if no products rank.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SalesError'
+                type: array
+                items:
+                  $ref: '#/components/schemas/BestSeller'
+        '400':
+          $ref: '#/components/responses/InvalidSimulationId'
+        '503':
+          $ref: '#/components/responses/Unavailable'
 components:
+  parameters:
+    SimulationId:
+      name: simulationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    InvalidSimulationId:
+      description: Invalid simulation ID
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SalesError'
+    Unavailable:
+      description: Sales data could not be read
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SalesError'
   schemas:
-    SalesSummary:
+    SalesPoint:
+      description: One stored second and running totals through that second.
       type: object
-      required: [simulationId, status, sales]
+      required: [windowEnd, revenueCents, orderCount, cumulativeRevenueCents, cumulativeOrderCount]
       properties:
-        simulationId:
+        windowEnd:
+          description: Exclusive end of the one-second window in UTC.
           type: string
-          format: uuid
-        status:
+          format: date-time
+        revenueCents:
+          description: Revenue from orders confirmed in this second.
+          type: integer
+          minimum: 0
+        orderCount:
+          description: Orders confirmed in this second.
+          type: integer
+          minimum: 0
+        cumulativeRevenueCents:
+          description: Revenue in cents since the simulation began through this second.
+          type: integer
+          minimum: 0
+        cumulativeOrderCount:
+          description: Orders confirmed since the simulation began through this second.
+          type: integer
+          minimum: 0
+    BestSeller:
+      description: A product sold in the latest ten-second window.
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId:
+          description: Product identifier from Commerce.
           type: string
-          enum: [pending, ready]
-        sales:
-          description: Null while pending. A ready result includes totals even when both are zero.
-          type: object
-          nullable: true
-          required: [orderCount, revenueCents, updatedAt]
-          properties:
-            orderCount:
-              type: integer
-              minimum: 0
-            revenueCents:
-              type: integer
-              minimum: 0
-            updatedAt:
-              description: Exclusive end of the latest sales window in UTC.
-              type: string
-              format: date-time
+        quantity:
+          description: Units sold in the window.
+          type: integer
+          minimum: 1
     SalesError:
+      description: A failed request for history or rankings.
       type: object
       required: [error]
       properties:
         error:
+          description: Reason the request failed.
           type: string
-          enum: [invalid_simulation_id, sales_unavailable]
+          enum: [invalid_simulation_id, sales_unavailable, best_sellers_unavailable]

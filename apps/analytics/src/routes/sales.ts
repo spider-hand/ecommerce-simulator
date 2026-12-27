@@ -10,26 +10,12 @@ export function salesRoutes(app: FastifyInstance, repository: ReturnType<typeof 
       return reply.code(400).send({ error: 'invalid_simulation_id' })
     }
 
-    let result
-
     try {
-      result = await repository.find(simulationId)
+      return await repository.history(simulationId)
     } catch (error) {
       request.log.error(error)
 
       return reply.code(503).send({ error: 'sales_unavailable' })
-    }
-
-    if (!result) {
-      return { simulationId, status: 'pending', sales: null }
-    }
-
-    const { orderCount, revenueCents, updatedAt } = result
-
-    return {
-      simulationId,
-      status: 'ready',
-      sales: { orderCount, revenueCents, updatedAt: updatedAt.toISOString() },
     }
   })
 }

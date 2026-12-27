@@ -4,30 +4,32 @@ import { formatUsd } from '../utils/formatUsd'
 export function CumulativeSales({ simulationId }: { simulationId: string }) {
   const { sales, isGetSalesError } = useSales(simulationId)
 
+  const latest = sales?.at(-1)
+
   return (
     <section className="panel sales" aria-label="Cumulative sales">
       <h2>Cumulative sales</h2>
 
-      {sales && (
+      {latest && (
         <dl>
           <div>
             <dt>Revenue</dt>
-            <dd>{formatUsd(sales.revenueCents)}</dd>
+            <dd>{formatUsd(latest.cumulativeRevenueCents)}</dd>
           </div>
           <div>
             <dt>Orders</dt>
-            <dd>{sales.orderCount}</dd>
+            <dd>{latest.cumulativeOrderCount}</dd>
           </div>
           <div>
             <dt>Last updated</dt>
             <dd>
-              <time dateTime={sales.updatedAt}>{new Date(sales.updatedAt).toLocaleTimeString('en-GB')}</time>
+              <time dateTime={latest.windowEnd}>{new Date(latest.windowEnd).toLocaleTimeString('en-GB')}</time>
             </dd>
           </div>
         </dl>
       )}
 
-      {!sales && !isGetSalesError && <p>Waiting for sales data</p>}
+      {!latest && !isGetSalesError && <p>Waiting for sales data</p>}
       {isGetSalesError && <p role="alert">Could not update sales. Retrying automatically.</p>}
     </section>
   )

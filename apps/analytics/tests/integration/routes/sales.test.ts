@@ -7,8 +7,8 @@ import { createApp } from '../../../src/app.ts'
 import { sales } from '../../../src/db/schema.ts'
 import { startPostgres } from '../postgres.ts'
 
-test('the sales API reads only the requested simulation without Commerce', async t => {
-  // Start Analytics with its own database and no sales table yet.
+test('sales history isolates runs and recalculates later totals after a correction', async t => {
+  // Start without tables to exercise database failure before migration.
   const { client, run } = await startPostgres(t)
   const db = drizzle(client)
   const app = createApp(5173, db)
@@ -16,54 +16,49 @@ test('the sales API reads only the requested simulation without Commerce', async
 
   const simulationId = randomUUID()
   const otherId = randomUUID()
-  const windowEnd = new Date('2026-01-01T12:00:00Z')
-  const other = { orderCount: 3, revenueCents: 8700, windowEnd }
+  const first = new Date('2026-01-01T12:00:01Z')
+  const latest = new Date('2026-01-01T12:00:03Z')
 
   function get(id: string) {
     return app.inject({ method: 'GET', url: `/simulations/${id}/sales` })
   }
 
-  // Query before migration, then seed sales for another simulation only.
+  // Query before migration, then seed only the other simulation.
   const unavailable = await get(simulationId)
   run('migrate')
-  await db.insert(sales).values({ simulationId: otherId, ...other })
+  await db.insert(sales).values({ simulationId: otherId, windowEnd: first, orderCount: 3, revenueCents: 8700 })
 
-  // A failed query differs from an absent result, even when another run has sales.
+  // A missing table is a failure, while a missing history is an empty array.
   assert.equal(unavailable.statusCode, 503)
   assert.deepEqual(unavailable.json(), { error: 'sales_unavailable' })
 
-  const pending = await get(simulationId)
-  assert.equal(pending.statusCode, 200)
-  assert.deepEqual(pending.json(), { simulationId, status: 'pending', sales: null })
+  const empty = await get(simulationId)
+  assert.equal(empty.statusCode, 200)
+  assert.deepEqual(empty.json(), [])
 
-  // A stored zero is ready even before any positive revenue arrives.
-  await db.insert(sales).values({ simulationId, orderCount: 0, revenueCents: 0, windowEnd })
-
-  async function assertSummary(id: string, orderCount: number, revenueCents: number, end: Date) {
-    const response = await get(id)
-
-    assert.equal(response.statusCode, 200)
-    assert.deepEqual(response.json(), {
-      simulationId: id, status: 'ready', sales: { orderCount, revenueCents, updatedAt: end.toISOString() },
-    })
-  }
-
-  await assertSummary(simulationId, 0, 0, windowEnd)
-
-  // Store two nonempty seconds, then correct the earlier one.
-  const first = new Date('2026-01-01T12:00:01Z')
-  const latest = new Date('2026-01-01T12:00:02Z')
-
+  // Insert seconds out of order with a gap. Only stored seconds should appear.
   await db.insert(sales).values([
-    { simulationId, windowEnd: first, orderCount: 2, revenueCents: 7800 },
     { simulationId, windowEnd: latest, orderCount: 1, revenueCents: 4500 },
+    { simulationId, windowEnd: first, orderCount: 2, revenueCents: 7800 },
   ])
-  await assertSummary(simulationId, 3, 12300, latest)
 
+  const history = await get(simulationId)
+  assert.equal(history.statusCode, 200)
+  assert.deepEqual(history.json(), [
+    { windowEnd: first.toISOString(), orderCount: 2, revenueCents: 7800, cumulativeOrderCount: 2, cumulativeRevenueCents: 7800 },
+    { windowEnd: latest.toISOString(), orderCount: 1, revenueCents: 4500, cumulativeOrderCount: 3, cumulativeRevenueCents: 12300 },
+  ])
+
+  // Correct the first second. The later second keeps its own counts and amounts.
   await db.update(sales).set({ orderCount: 3, revenueCents: 9800 })
     .where(and(eq(sales.simulationId, simulationId), eq(sales.windowEnd, first)))
 
-  // The correction changes both totals but keeps the latest end and the other run intact.
-  await assertSummary(simulationId, 4, 14300, latest)
-  await assertSummary(otherId, other.orderCount, other.revenueCents, windowEnd)
+  // Both cumulative values change only in this run.
+  assert.deepEqual((await get(simulationId)).json(), [
+    { windowEnd: first.toISOString(), orderCount: 3, revenueCents: 9800, cumulativeOrderCount: 3, cumulativeRevenueCents: 9800 },
+    { windowEnd: latest.toISOString(), orderCount: 1, revenueCents: 4500, cumulativeOrderCount: 4, cumulativeRevenueCents: 14300 },
+  ])
+  assert.deepEqual((await get(otherId)).json(), [
+    { windowEnd: first.toISOString(), orderCount: 3, revenueCents: 8700, cumulativeOrderCount: 3, cumulativeRevenueCents: 8700 },
+  ])
 })

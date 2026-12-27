@@ -3,7 +3,9 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import Fastify from 'fastify'
 import { Pool } from 'pg'
 import { databaseConfig } from './db/connection.ts'
+import { productSalesRepository } from './repository/productSales.ts'
 import { salesRepository } from './repository/sales.ts'
+import { bestSellersRoutes } from './routes/bestSellers.ts'
 import { salesRoutes } from './routes/sales.ts'
 
 export function createApp(webPort = 5173, db?: NodePgDatabase) {
@@ -20,6 +22,7 @@ export function createApp(webPort = 5173, db?: NodePgDatabase) {
   app.get('/health', async () => ({ status: 'ok' }))
 
   salesRoutes(app, salesRepository(db))
+  bestSellersRoutes(app, productSalesRepository(db))
 
   return app
 }
