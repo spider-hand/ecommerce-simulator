@@ -8,6 +8,10 @@ from pyflink.datastream.state import ValueStateDescriptor
 from orders import valid_orders
 
 
+# Both sales and best sellers accept corrections for three seconds.
+ALLOWED_LATENESS_MS = 3000
+
+
 class DeduplicateOrders(KeyedProcessFunction):
     def open(self, runtime_context):
         # open runs once per worker instance. Flink keeps a separate boolean

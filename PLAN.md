@@ -264,7 +264,7 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 ### 4.4 Rank best sellers over the last 10 seconds
 
 - Apply the event-time and lateness rules from 4.3. Every second, sum line-item `quantity` by simulation and product over the sliding window `[window_end − 10 seconds, window_end)`.
-- Store only the latest ranking per simulation in `product_sales`. Use `(simulation_id, product_id)` as the primary key and store `window_end` and `quantity`. Replace the previous result, removing products absent from the new window. An older window's correction must not replace a newer ranking.
+- Store only the latest ranking per simulation in `product_sales`. Use `simulation_id` as the primary key. Store `window_end` and a JSONB `ranking` mapping product IDs to quantities. Replace the entire mapping on each UPSERT so expired products disappear. An older window's correction must not replace a newer ranking.
 - Return products in descending order of quantity. Derive rank from that order.
 
 **Verify.** Include an order with several products and multiple units. Check both interval boundaries, a change in ranking and the removal of an expired product. Confirm that only the latest window remains for each simulation.

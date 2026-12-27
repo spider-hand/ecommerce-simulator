@@ -1,9 +1,9 @@
-import os
-
 from pyflink.common import Row, Time, Types
-from pyflink.datastream.connectors.jdbc import JdbcConnectionOptions, JdbcExecutionOptions, JdbcSink
 from pyflink.datastream.functions import AggregateFunction, WindowFunction
 from pyflink.datastream.window import TumblingEventTimeWindows
+
+from analytics import analytics_sink
+from stream import ALLOWED_LATENESS_MS
 
 
 # Simulation ID, exclusive window end (epoch ms), revenue in cents, order count.
@@ -50,7 +50,7 @@ def sales_history(orders):
         .window(TumblingEventTimeWindows.of(Time.seconds(1)))
         # Emit when the watermark reaches the end of the second. Keep the totals
         # for 3 more seconds of watermark progress so late orders can correct them.
-        .allowed_lateness(3000)
+        .allowed_lateness(ALLOWED_LATENESS_MS)
         .aggregate(
             AggregateSales(),
             SalesWindowRow(),
@@ -61,19 +61,10 @@ def sales_history(orders):
 
 
 def sales_sink():
-    connection = (
-        JdbcConnectionOptions.JdbcConnectionOptionsBuilder()
-        .with_url(f"jdbc:postgresql://postgres:5432/{os.environ['ANALYTICS_DB']}")
-        .with_driver_name("org.postgresql.Driver")
-        .with_user_name(os.environ["ANALYTICS_USER"])
-        .with_password(os.environ["ANALYTICS_PASSWORD"])
-        .build()
-    )
-
     # Flink includes the late order in the new totals. For example, a late
     # 2000-cent order changes (7800, 2) to (9800, 3). Replace the same row
     # with those totals so the original 7800 cents are counted only once.
-    return JdbcSink.sink(
+    return analytics_sink(
         """
         INSERT INTO sales (simulation_id, window_end, revenue_cents, order_count)
         VALUES (?::uuid, to_timestamp(? / 1000.0), ?, ?)
@@ -82,6 +73,4 @@ def sales_sink():
             order_count = EXCLUDED.order_count
         """,
         SALES_ROW,
-        connection,
-        JdbcExecutionOptions.builder().with_batch_size(1).build(),
     )
