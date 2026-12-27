@@ -14,6 +14,7 @@
 
 ## Test layout
 
+- Before adding a test, ask yourself, "Would this test still make sense to a maintainer who doesn't know the conversation or change history?" If the check is specific to this session, run it once and record the result in the PR or chat.
 - Use comments to describe the setup and mocks, the action, and the expected result in each test.
 - Group tests by type under each package's `tests/` directory, then mirror the path of the module under `src/`. Use the `.test.ts` suffix for TypeScript tests.
 - For example, test `src/routes/products.ts` in `tests/integration/routes/products.test.ts` when using PostgreSQL and in `tests/unit/routes/products.test.ts` when testing the route in isolation.

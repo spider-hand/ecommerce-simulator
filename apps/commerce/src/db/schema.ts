@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { check, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 
 export const products = pgTable('products', {
   id: text().primaryKey(),
@@ -57,3 +57,10 @@ export const orderItems = pgTable('order_items', {
   check('positive_item_quantity', sql`${table.quantity} > 0`),
   check('positive_item_price', sql`${table.unitPriceCents} > 0`),
 ])
+
+export const outbox = pgTable('outbox', {
+  orderId: uuid('order_id').primaryKey().references(() => orders.id),
+  payload: jsonb().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+})
