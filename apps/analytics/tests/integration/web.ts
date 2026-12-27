@@ -15,9 +15,10 @@ test('generated web client against an isolated Analytics server', async t => {
 
   const db = drizzle(client)
   const simulationId = randomUUID()
-  await db.insert(sales).values({
-    simulationId, orderCount: 2, revenueCents: 8800, updatedAt: new Date('2026-01-01T12:00:00Z'),
-  })
+  await db.insert(sales).values([
+    { simulationId, orderCount: 1, revenueCents: 4000, windowEnd: new Date('2026-01-01T11:59:59Z') },
+    { simulationId, orderCount: 1, revenueCents: 4800, windowEnd: new Date('2026-01-01T12:00:00Z') },
+  ])
 
   const app = createApp(5173, db)
   t.after(() => app.close())

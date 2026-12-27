@@ -1,21 +1,13 @@
-from pyflink.common import Types, WatermarkStrategy
+from pyflink.common import WatermarkStrategy
 from pyflink.common.serialization import SimpleStringSchema
 from pyflink.datastream import StreamExecutionEnvironment
 from pyflink.datastream.connectors.kafka import KafkaOffsetsInitializer, KafkaSource
 
-from stream import confirmed_orders
+from sales import sales_history, sales_sink
+from stream import assign_order_time, confirmed_orders
 
 
 JOB_NAME = "confirmed-orders"
-
-
-def order_summary(record):
-    order, processed_at_ms = record
-
-    return (
-        f"OrderCreated simulationId={order['simulationId']} "
-        f"orderId={order['orderId']} confirmedAt={order['confirmedAt']} processedAtMs={processed_at_ms}"
-    )
 
 
 def main():
@@ -30,9 +22,15 @@ def main():
         .build()
     )
 
+    # Kafka supplies one JSON message per order event. We set the clock later,
+    # once confirmed_orders has removed invalid messages and duplicate orders.
     messages = env.from_source(source, WatermarkStrategy.no_watermarks(), "order-created")
-    confirmed_orders(messages).map(order_summary, output_type=Types.STRING()).print()
+    orders = assign_order_time(confirmed_orders(messages))
 
+    # sales_history groups orders into seconds. The sink writes each result to PostgreSQL.
+    sales_history(orders).add_sink(sales_sink())
+
+    # The calls above describe the pipeline. execute starts processing the stream.
     env.execute(JOB_NAME)
 
 

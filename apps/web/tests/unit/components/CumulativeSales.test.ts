@@ -27,7 +27,7 @@ it.each([undefined, null])('waits without inventing totals when sales are %s', s
   expect(screen.queryByText('$0.00')).toBeNull()
 })
 
-it('displays a stored zero with the server update time', () => {
+it('displays a stored zero with the latest sales window end', () => {
   // Return a populated summary with no orders.
   vi.mocked(useSales).mockReturnValue({ sales: { revenueCents: 0, orderCount: 0, updatedAt }, isGetSalesError: false })
 
@@ -37,6 +37,7 @@ it('displays a stored zero with the server update time', () => {
   // Show both zeros and format the original timestamp.
   expect(screen.getByText('$0.00')).toBeTruthy()
   expect(screen.getByText('0')).toBeTruthy()
+  expect(screen.getByText('Last updated')).toBeTruthy()
   expect(screen.getByText(new Date(updatedAt).toLocaleTimeString('en-GB')).getAttribute('datetime')).toBe(updatedAt)
   expect(screen.queryByText('Waiting for sales data')).toBeNull()
 })

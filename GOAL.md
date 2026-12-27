@@ -25,7 +25,7 @@ Design a compact dashboard from scratch. Choose five products and provide a smal
 | Cumulative revenue | Line chart of revenue since the run began |
 | Best sellers | Latest ranking by units sold in the last 10 seconds |
 
-Keep the controls at the top and inventory and live orders side by side. Align the three charts on the same time axis. Show order counts only as a per-second series. Keep the results visible after completion.
+Keep the controls at the top and inventory and live orders side by side. Align the three charts on the same time axis. Show the cumulative order count alongside cumulative revenue and the number of live orders in the list header. Keep the results visible after completion.
 
 ## One run
 

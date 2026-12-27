@@ -61,6 +61,7 @@ components:
               type: integer
               minimum: 0
             updatedAt:
+              description: Exclusive end of the latest sales window in UTC.
               type: string
               format: date-time
     SalesError:

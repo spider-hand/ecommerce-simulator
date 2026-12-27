@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { createApp } from '../../../src/app.ts'
 import { sales } from '../../../src/db/schema.ts'
@@ -16,8 +16,8 @@ test('the sales API reads only the requested simulation without Commerce', async
 
   const simulationId = randomUUID()
   const otherId = randomUUID()
-  const updatedAt = new Date('2026-01-01T12:00:00Z')
-  const other = { orderCount: 3, revenueCents: 8700, updatedAt }
+  const windowEnd = new Date('2026-01-01T12:00:00Z')
+  const other = { orderCount: 3, revenueCents: 8700, windowEnd }
 
   function get(id: string) {
     return app.inject({ method: 'GET', url: `/simulations/${id}/sales` })
@@ -36,27 +36,34 @@ test('the sales API reads only the requested simulation without Commerce', async
   assert.equal(pending.statusCode, 200)
   assert.deepEqual(pending.json(), { simulationId, status: 'pending', sales: null })
 
-  // Store zero, then replace it with positive totals and a new timestamp.
-  const zero = { orderCount: 0, revenueCents: 0, updatedAt }
-  await db.insert(sales).values({ simulationId, ...zero })
-  const first = await get(simulationId)
+  // A stored zero is ready even before any positive revenue arrives.
+  await db.insert(sales).values({ simulationId, orderCount: 0, revenueCents: 0, windowEnd })
 
-  const latest = { orderCount: 2, revenueCents: 8800, updatedAt: new Date('2026-01-01T12:01:00Z') }
-  await db.update(sales).set(latest).where(eq(sales.simulationId, simulationId))
-
-  // Both snapshots are ready and the other simulation is unchanged.
-  assert.equal(first.statusCode, 200)
-  assert.deepEqual(first.json(), {
-    simulationId, status: 'ready', sales: { ...zero, updatedAt: updatedAt.toISOString() },
-  })
-
-  for (const result of [{ id: simulationId, ...latest }, { id: otherId, ...other }]) {
-    const { id, orderCount, revenueCents, updatedAt } = result
+  async function assertSummary(id: string, orderCount: number, revenueCents: number, end: Date) {
     const response = await get(id)
 
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json(), {
-      simulationId: id, status: 'ready', sales: { orderCount, revenueCents, updatedAt: updatedAt.toISOString() },
+      simulationId: id, status: 'ready', sales: { orderCount, revenueCents, updatedAt: end.toISOString() },
     })
   }
+
+  await assertSummary(simulationId, 0, 0, windowEnd)
+
+  // Store two nonempty seconds, then correct the earlier one.
+  const first = new Date('2026-01-01T12:00:01Z')
+  const latest = new Date('2026-01-01T12:00:02Z')
+
+  await db.insert(sales).values([
+    { simulationId, windowEnd: first, orderCount: 2, revenueCents: 7800 },
+    { simulationId, windowEnd: latest, orderCount: 1, revenueCents: 4500 },
+  ])
+  await assertSummary(simulationId, 3, 12300, latest)
+
+  await db.update(sales).set({ orderCount: 3, revenueCents: 9800 })
+    .where(and(eq(sales.simulationId, simulationId), eq(sales.windowEnd, first)))
+
+  // The correction changes both totals but keeps the latest end and the other run intact.
+  await assertSummary(simulationId, 4, 14300, latest)
+  await assertSummary(otherId, other.orderCount, other.revenueCents, windowEnd)
 })

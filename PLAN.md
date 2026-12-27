@@ -12,7 +12,7 @@ Build the application in an empty directory. [GOAL.md](GOAL.md) defines the prod
 
 ## Target architecture
 
-The browser generates purchases and reads both APIs directly. Commerce owns confirmed orders. Analytics serves per-second revenue and order counts, cumulative revenue and the latest best-seller ranking.
+The browser generates purchases and reads both APIs directly. Commerce owns confirmed orders. Analytics serves revenue and order counts both per second and as running totals. It also serves the latest best-seller ranking.
 
 ```mermaid
 flowchart TD
@@ -26,7 +26,7 @@ flowchart TD
     Stream --> ADB
 ```
 
-- **Stream.** Commerce commits the order and outbox row together. A polling relay publishes to Kafka. PyFlink writes per-second sales and the latest product quantities to the Analytics database. Analytics calculates cumulative revenue in PostgreSQL when reading sales.
+- **Stream.** Commerce commits the order and outbox row together. A polling relay publishes to Kafka. PyFlink writes per-second sales and the latest product quantities to the Analytics database. Analytics calculates cumulative revenue and order count in PostgreSQL when reading sales.
 - **Display.** TanStack Query polls the two services about once per second. Polling controls screen refresh. PyFlink processes events independently of browser refreshes.
 
 ## Stack and proposed layout
@@ -150,7 +150,7 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 2.3 Store cumulative stream results
 
-- Use a single summary row per simulation for the initial API fixtures. Step 4.3 replaces this temporary schema with per-second history and calculates cumulative revenue in SQL.
+- Use a single summary row per simulation for the initial API fixtures. Step 4.3 replaces this temporary schema with per-second history and calculates cumulative revenue and order count in SQL.
 
 **Verify.** Use PostgreSQL fixtures to distinguish a missing result from a stored zero. Check that results from another simulation cannot appear.
 
@@ -257,7 +257,7 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 - Use `OrderCreated.confirmedAt` as event time for both sales and best sellers. Configure a watermark that trails the maximum observed event timestamp by 1 second. Allow 3 seconds of lateness after each window ends, measured by watermark progress. Emit the first result when the watermark closes the window and accept corrections during the allowance.
 - Use one-second tumbling windows aligned to UTC seconds. For each simulation and interval `[start, end)`, sum `totalCents` and count each unique order once, regardless of how many products or units it contains.
 - Keep all nonempty seconds in Analytics. Store `simulation_id`, `window_end` (exclusive UTC end), `revenue_cents` and `order_count` in `sales`. Use `(simulation_id, window_end)` as the primary key. Write complete window results via JDBC. A correction replaces that second's values, and repeating the same write leaves them unchanged.
-- Calculate cumulative revenue in SQL with `SUM(revenue_cents) OVER (PARTITION BY simulation_id ORDER BY window_end)`. Read the latest total for the summary. Keep `order_count` specific to its second and remove the cumulative order count from the summary, OpenAPI contract and dashboard, including the Live orders badge. Regenerate the web client.
+- Calculate cumulative revenue and order count with SQL window functions. Apply `SUM` to each of `revenue_cents` and `order_count` using `OVER (PARTITION BY simulation_id ORDER BY window_end)`. Return the latest totals and window end in the sales summary. Keep the Live orders badge based on the Commerce list. Regenerate the web client.
 
 **Verify.** Deliver orders from different seconds together and replay one. Check that each order lands in its confirmation second, including one exactly on a boundary. Verify that a late order within the allowance updates one row and all subsequent cumulative values. Repeat the write and check that the results stay unchanged. Verify the summary and dashboard with the regenerated client.
 

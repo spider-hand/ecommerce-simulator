@@ -10,13 +10,13 @@ function postgresError(code: string) {
     && 'code' in error.cause && error.cause.code === code
 }
 
-test('the database enforces one nonnegative result per simulation', async t => {
+test('the database enforces one nonnegative result per simulation and window', async t => {
   // Migrate an isolated database and store one valid snapshot.
   const { client, run } = await startPostgres(t)
   run('migrate')
 
   const db = drizzle(client)
-  const result = { simulationId: randomUUID(), orderCount: 1, revenueCents: 5900, updatedAt: new Date() }
+  const result = { simulationId: randomUUID(), orderCount: 1, revenueCents: 5900, windowEnd: new Date() }
   await db.insert(sales).values(result)
 
   // Try a duplicate and negative totals, expecting the corresponding PostgreSQL violations.

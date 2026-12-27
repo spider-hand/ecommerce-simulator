@@ -79,7 +79,7 @@ export interface SalesSummarySales {
      */
     revenueCents: number;
     /**
-     * 
+     * Exclusive end of the latest sales window in UTC.
      * @type {string}
      * @memberof SalesSummarySales
      */

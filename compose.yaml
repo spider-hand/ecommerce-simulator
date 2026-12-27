@@ -9,11 +9,22 @@ x-api-environment: &api-environment
   LISTEN_HOST: 0.0.0.0
   WEB_PORT: ${WEB_PORT:-5173}
 
+x-commerce-db: &commerce-db
+  COMMERCE_DB: &commerce-db-name ${POSTGRES_DB:-commerce}
+  COMMERCE_USER: &commerce-user ${POSTGRES_USER:-commerce}
+  COMMERCE_PASSWORD: &commerce-password ${POSTGRES_PASSWORD:-local_only}
+
+x-analytics-db: &analytics-db
+  ANALYTICS_DB: ${ANALYTICS_DB:-analytics}
+  ANALYTICS_USER: ${ANALYTICS_USER:-analytics}
+  ANALYTICS_PASSWORD: ${ANALYTICS_PASSWORD:-analytics_local_only}
+
 x-flink: &flink
   build: ./apps/flink
   volumes:
     - ./apps/commerce/src/events/order-created.schema.json:/opt/flink/order-created.schema.json:ro
   environment:
+    <<: *analytics-db
     FLINK_PROPERTIES: |
       jobmanager.rpc.address: jobmanager
 
@@ -45,9 +56,9 @@ services:
     environment:
       <<: *api-environment
       KAFKA_BROKER: kafka:19092
-      POSTGRES_DB: ${POSTGRES_DB:-commerce}
-      POSTGRES_USER: ${POSTGRES_USER:-commerce}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_only}
+      POSTGRES_DB: *commerce-db-name
+      POSTGRES_USER: *commerce-user
+      POSTGRES_PASSWORD: *commerce-password
     ports:
       - "127.0.0.1:${COMMERCE_PORT:-4000}:4000"
     healthcheck:
@@ -61,10 +72,7 @@ services:
     working_dir: /app/apps/analytics
     command: ["sh", "-ec", "node src/db/migrate.ts && exec node src/index.ts"]
     environment:
-      <<: *api-environment
-      ANALYTICS_DB: ${ANALYTICS_DB:-analytics}
-      ANALYTICS_USER: ${ANALYTICS_USER:-analytics}
-      ANALYTICS_PASSWORD: ${ANALYTICS_PASSWORD:-analytics_local_only}
+      <<: [*api-environment, *analytics-db]
     ports:
       - "127.0.0.1:${ANALYTICS_PORT:-4001}:4001"
     healthcheck:
@@ -80,6 +88,8 @@ services:
       --job-classname org.apache.flink.client.python.PythonDriver
       --python /opt/flink/src/job.py
     depends_on:
+      analytics:
+        condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
     healthcheck:
@@ -157,15 +167,10 @@ services:
   postgres:
     image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
     environment:
+      <<: [*commerce-db, *analytics-db]
       POSTGRES_USER: postgres
       POSTGRES_DB: postgres
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-local_admin_only}
-      COMMERCE_DB: ${POSTGRES_DB:-commerce}
-      COMMERCE_USER: ${POSTGRES_USER:-commerce}
-      COMMERCE_PASSWORD: ${POSTGRES_PASSWORD:-local_only}
-      ANALYTICS_DB: ${ANALYTICS_DB:-analytics}
-      ANALYTICS_USER: ${ANALYTICS_USER:-analytics}
-      ANALYTICS_PASSWORD: ${ANALYTICS_PASSWORD:-analytics_local_only}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
