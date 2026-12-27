@@ -15,11 +15,34 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    configs:
+      - source: init-db
+        target: /docker-entrypoint-initdb.d/init-db.sql
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 2s
       timeout: 3s
       retries: 20
+
+configs:
+  init-db:
+    content: |
+      \getenv commerce_db COMMERCE_DB
+      \getenv commerce_user COMMERCE_USER
+      \getenv commerce_password COMMERCE_PASSWORD
+      \getenv analytics_db ANALYTICS_DB
+      \getenv analytics_user ANALYTICS_USER
+      \getenv analytics_password ANALYTICS_PASSWORD
+
+      CREATE ROLE :"commerce_user" LOGIN PASSWORD :'commerce_password';
+      CREATE DATABASE :"commerce_db" OWNER :"commerce_user";
+
+      CREATE ROLE :"analytics_user" LOGIN PASSWORD :'analytics_password';
+      CREATE DATABASE :"analytics_db" OWNER :"analytics_user";
+
+      REVOKE CONNECT ON DATABASE :"commerce_db", :"analytics_db", postgres, template1 FROM PUBLIC;
+      GRANT CONNECT ON DATABASE :"commerce_db" TO :"commerce_user";
+      GRANT CONNECT ON DATABASE :"analytics_db" TO :"analytics_user";
 
 volumes:
   postgres-data:

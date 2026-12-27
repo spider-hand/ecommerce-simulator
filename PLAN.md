@@ -144,9 +144,9 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 2.2 Isolate database access
 
-- Provision the Analytics database and role in the existing PostgreSQL instance. Configure Drizzle migrations and integration tests for Analytics. Restrict each service to its own database.
+- Initialize both databases and roles through Compose when PostgreSQL starts with an empty volume. Configure Drizzle migrations and integration tests for Analytics. Restrict each service to its own database.
 
-**Verify.** Check fresh and existing volumes. Run migrations twice, confirm existing Commerce data survives, and verify that neither role can connect to the other database.
+**Verify.** Start with a fresh volume. Run each service’s migrations twice and verify that each role can connect only to its own database.
 
 ### 2.3 Store cumulative stream results
 

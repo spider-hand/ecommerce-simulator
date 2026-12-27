@@ -32,7 +32,7 @@ export async function startPostgres(t: TestContext) {
     }
   })
 
-  execFileSync('sh', ['../../scripts/db-up.sh', '-f', '../../compose.yaml', '-p', project], { env, timeout: 90000 })
+  compose('up', '-d', '--wait', '--wait-timeout', '60', 'postgres')
 
   const address = compose('port', 'postgres', '5432')
   assert.match(address, /^127\.0\.0\.1:[1-9]\d*$/)

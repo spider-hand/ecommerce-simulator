@@ -17,7 +17,8 @@ test('migrate and seed an empty Commerce database', async t => {
     }
   }
 
-  // Apply the actual migration and seed commands.
+  // Repeat the migrations before seeding the catalog.
+  run('migrate')
   run('migrate')
   run('seed')
 

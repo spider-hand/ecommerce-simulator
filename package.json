@@ -10,7 +10,7 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "build": "pnpm -r build",
-    "db:up": "sh scripts/db-up.sh",
+    "db:up": "docker compose up -d --wait --wait-timeout 60 postgres",
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter commerce db:generate && pnpm --filter analytics db:generate",
     "db:migrate": "pnpm --filter commerce db:migrate && pnpm --filter analytics db:migrate",
