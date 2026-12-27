@@ -5,7 +5,7 @@ Build a local, single-screen simulation of a small online store from an empty re
 | Question | Measurement |
 | --- | --- |
 | How much has the event processor counted so far? | A stream processor updates cumulative sales for each unique confirmed order. |
-| How busy is the store right now? | A sliding window measures revenue and orders in the last 10 seconds, advancing every second. |
+| How much has Flink processed recently? | A sliding window measures revenue and orders processed in the last 10 seconds, advancing every second. |
 
 The audience includes the developer building the app and readers running it locally for the first time. The browser simulates customers. Real services validate purchases, update stock, publish events, and calculate sales. [PLAN.md](PLAN.md) describes how to build and verify the system in five steps.
 
@@ -35,7 +35,7 @@ Aim for 1–3 minutes per run, including final processing. Order counts and timi
 
 ### How to read the charts
 
-Suppose the only purchases are $80 at second 5 and $45 at second 12. Once both events have arrived, cumulative stream revenue is $125. At second 16, the last 10 seconds contain only the $45 purchase. At second 23, both purchases have left the window. Rolling revenue is $0 and cumulative revenue remains $125. The charts answer different questions about the same two sales.
+Suppose Flink processes two purchases, $80 at second 5 and $45 at second 12. Once both events have arrived, cumulative stream revenue is $125. At second 16, the last 10 seconds contain only the $45 purchase. At second 23, both purchases have left the window. Rolling revenue is $0 and cumulative revenue remains $125. The charts answer different questions about the same two sales.
 
 ## Learning outcomes
 
@@ -46,7 +46,7 @@ Readers should be able to explain the problem each technique solves, locate its 
 | GraphQL | How do typed operations, resolvers, batching, errors, and client caching shape reads and writes? |
 | Microservices | Why do Commerce and Analytics own separate data, and why can their views of sales differ temporarily? |
 | Event-driven architecture | How does a committed order reach Kafka via the transactional outbox, and why can delivery repeat? |
-| Stream processing | How does PyFlink maintain cumulative state, handle duplicates, and expire sales from an event-time window? |
+| Stream processing | How does PyFlink maintain cumulative state, handle duplicates, and expire sales from a processing-time window? |
 
 Use the dashboard to compare cumulative and rolling sales. Explore failure and recovery through tests.
 

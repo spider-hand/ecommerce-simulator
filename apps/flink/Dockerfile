@@ -15,10 +15,14 @@ WORKDIR /build
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
 
-FROM flink
+FROM python AS test-dependencies
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked
+
+FROM flink AS runtime
 COPY --from=python /opt/python /opt/python
-COPY --from=python /opt/venv /opt/venv
-ENV PATH="/opt/venv/bin:${PATH}"
+
+ENV PATH="/opt/venv/bin:${PATH}" \
+    PYTHONPATH=/opt/flink/src
 
 ADD --chmod=644 --checksum=sha256:b860724fd97d7da0901bfc3859680442f4c1aa2b35ab944407558b393a1cf93e \
     https://repo.maven.apache.org/maven2/org/apache/flink/flink-sql-connector-kafka/3.4.0-1.20/flink-sql-connector-kafka-3.4.0-1.20.jar /opt/flink/lib/
@@ -28,3 +32,13 @@ ADD --chmod=644 --checksum=sha256:141b294306ceabc82fee624e12c6844cf4777ee0dd529f
     https://repo.maven.apache.org/maven2/org/apache/flink/flink-connector-jdbc/3.1.2-1.18/flink-connector-jdbc-3.1.2-1.18.jar /opt/flink/lib/
 ADD --chmod=644 --checksum=sha256:cab1cd67cfa25c25de4348e532298028288a877ba01c77d1619fe45416193387 \
     https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.10/postgresql-42.7.10.jar /opt/flink/lib/
+
+FROM runtime AS test
+COPY --from=test-dependencies /opt/venv /opt/venv
+COPY src/ /opt/flink/src/
+COPY tests/ /opt/flink/tests/
+CMD ["python", "-m", "pytest", "-q", "tests"]
+
+FROM runtime
+COPY --from=python /opt/venv /opt/venv
+COPY src/ /opt/flink/src/

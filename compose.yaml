@@ -11,6 +11,8 @@ x-api-environment: &api-environment
 
 x-flink: &flink
   build: ./apps/flink
+  volumes:
+    - ./apps/commerce/src/events/order-created.schema.json:/opt/flink/order-created.schema.json:ro
   environment:
     FLINK_PROPERTIES: |
       jobmanager.rpc.address: jobmanager
@@ -73,7 +75,13 @@ services:
 
   jobmanager:
     <<: *flink
-    command: jobmanager
+    command: >-
+      standalone-job
+      --job-classname org.apache.flink.client.python.PythonDriver
+      --python /opt/flink/src/job.py
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8081/overview"]
       interval: 5s
@@ -95,13 +103,24 @@ services:
           import json, sys, urllib.request
 
           with urllib.request.urlopen("http://jobmanager:8081/overview", timeout=2) as response:
-              sys.exit(json.load(response)["slots-total"] < 1)
+              overview = json.load(response)
+
+          sys.exit(overview["slots-total"] < 1 or overview["jobs-running"] != 1)
       interval: 5s
       timeout: 3s
       retries: 12
 
+  flink-tests:
+    profiles: [test]
+    build:
+      context: ./apps/flink
+      target: test
+    volumes:
+      - ./apps/commerce/src/events/order-created.schema.json:/opt/flink/order-created.schema.json:ro
+      - ./apps/commerce/src/events/order-created.example.json:/opt/flink/order-created.example.json:ro
+
   kafka:
-    image: apache/kafka:4.2.0@sha256:9516fb7634bad307d17c33b589fde9023003b0cb761374f500002b980a3149b9
+    image: &kafka-image apache/kafka:4.2.0@sha256:9516fb7634bad307d17c33b589fde9023003b0cb761374f500002b980a3149b9
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -124,6 +143,16 @@ services:
       timeout: 8s
       retries: 6
       start_period: 15s
+
+  kafka-init:
+    image: *kafka-image
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: /opt/kafka/bin/kafka-topics.sh
+    command: >-
+      --bootstrap-server kafka:19092 --create --if-not-exists
+      --topic order-created --partitions 1 --replication-factor 1
 
   postgres:
     image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57

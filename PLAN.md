@@ -246,10 +246,11 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 4.2 Validate and deduplicate confirmed orders
 
-- Run one continuous PyFlink job. Read `order-created`, validate events against the shared JSON Schema, and use `confirmedAt` as event time.
+- Start the JobManager in Application Mode after Compose provisions `order-created`. Run one continuous PyFlink job directly from `apps/flink/src/job.py`.
+- Validate events against the shared JSON Schema and record Flink processing time when each valid order first passes deduplication. Keep `confirmedAt` as order data.
 - Deduplicate by order ID within each simulation before branching into cumulative and rolling aggregates. Retain this state across replay for the supported run lifetime.
 
-**Verify.** Feed the job an invalid event, a valid order, a replay of that order, and a second unique order. Check that only the two unique valid orders reach aggregation with their original confirmation times.
+**Verify.** Feed the job an invalid event, a valid order, a replay of that order, and a second unique order. Check that only the two unique valid orders reach aggregation with their original payloads and the times Flink processed them.
 
 ### 4.3 Store cumulative sales and history
 
@@ -260,15 +261,14 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 ### 4.4 Compute sliding sales windows
 
-- Compute order count and revenue per simulation every second over the event-time interval `[window end − 10 seconds, window end)`. Document the allowed lateness.
+- Compute order count and revenue per simulation every second over the processing-time interval `[window end − 10 seconds, window end)`.
 - Store rolling results via JDBC in Analytics, keyed by simulation ID and window end.
 
-**Verify.** Check that a purchase at the start of a window counts and one at the end does not. Deliver orders out of order within the lateness bound and compare with ordered input. Rewriting a window must leave one row with the expected totals.
+**Verify.** Check that a purchase at the start of a window counts and one at the end does not. Check that an order delayed in Kafka counts when Flink processes it. Rewriting a window must leave one row with the expected totals.
 
 ### 4.5 Finalize windows when orders stop
 
-- Advance the event-time watermark during idle periods under the documented lateness bound. After all expected events arrive, advance the final watermark past the last relevant window.
-- Fill missing finalized empty windows with zero counts and revenue.
+- Use the Flink processing clock to keep updating rolling results during idle periods until the last processed order expires. Emit zero counts and revenue for empty windows.
 
 **Verify.** Stop input after one purchase without sending synthetic orders. Check that the purchase expires from the rolling totals, finalized empty windows show zero, and cumulative totals stay unchanged.
 
@@ -276,7 +276,7 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 - Configure checkpoints for Kafka source positions, deduplication state, and both aggregates.
 
-**Verify.** Complete a checkpoint, process another order through JDBC, and interrupt the job before the next checkpoint. Restore and replay the order. Compare cumulative totals, history, and rolling rows with an uninterrupted run and check that no order counts twice.
+**Verify.** Complete a checkpoint, process another order through JDBC, and interrupt the job before the next checkpoint. Restore and replay the order. Check that cumulative totals match an uninterrupted run and no order counts twice. Verify rolling results against the actual processing times, which may change on replay.
 
 ### 4.7 Serve chart history and rolling sales
 
@@ -294,7 +294,7 @@ Use UTC timestamps and integer USD cents throughout storage, APIs, and events. F
 
 - Trace confirmed Commerce orders through Kafka, PyFlink, and Analytics. Include a delayed event from a prior simulation and check that it leaves the selected simulation's results unchanged.
 
-**Verify.** Reproduce the two purchases in [GOAL.md](GOAL.md) with $80 at second 5 and $45 at second 12. Check rolling revenue of $45 at second 16 and $0 at second 23. Confirm that cumulative sales remain at two orders and $125 at both times and match the confirmed Commerce orders.
+**Verify.** Reproduce the two purchases in [GOAL.md](GOAL.md) with Flink processing $80 at second 5 and $45 at second 12. Check rolling revenue of $45 at second 16 and $0 at second 23. Confirm that cumulative sales remain at two orders and $125 at both times and match the confirmed Commerce orders.
 
 ## Step 5 — Integration and final review
 
