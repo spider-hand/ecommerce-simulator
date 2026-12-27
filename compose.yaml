@@ -8,28 +8,18 @@ services:
       COMMERCE_DB: ${POSTGRES_DB:-commerce}
       COMMERCE_USER: ${POSTGRES_USER:-commerce}
       COMMERCE_PASSWORD: ${POSTGRES_PASSWORD:-local_only}
+      ANALYTICS_DB: ${ANALYTICS_DB:-analytics}
+      ANALYTICS_USER: ${ANALYTICS_USER:-analytics}
+      ANALYTICS_PASSWORD: ${ANALYTICS_PASSWORD:-analytics_local_only}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
-    configs:
-      - source: init-db
-        target: /docker-entrypoint-initdb.d/init-db.sql
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 2s
       timeout: 3s
       retries: 20
-
-configs:
-  init-db:
-    content: |
-      \getenv db COMMERCE_DB
-      \getenv role COMMERCE_USER
-      \getenv password COMMERCE_PASSWORD
-
-      CREATE ROLE :"role" LOGIN PASSWORD :'password';
-      CREATE DATABASE :"db" OWNER :"role";
 
 volumes:
   postgres-data:

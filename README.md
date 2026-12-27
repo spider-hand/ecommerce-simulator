@@ -31,7 +31,7 @@ flowchart TD
 
 Requires [Node.js](https://nodejs.org/en/download) 24.24.0, [pnpm](https://pnpm.io/installation) 10.32.1, and [Docker](https://docs.docker.com/get-docker/) with Compose v2.23.1 or later.
 
-Run from the repository root on first use.
+Run from the repository root on first use. `pnpm db:up` starts PostgreSQL and provisions separate databases and roles for Commerce and Analytics, including on existing volumes. `pnpm db:migrate` applies both services' migrations.
 
 ```sh
 pnpm install --frozen-lockfile

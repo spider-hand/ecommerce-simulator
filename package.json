@@ -10,11 +10,11 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "build": "pnpm -r build",
-    "db:up": "docker compose up -d --wait --wait-timeout 60 postgres",
+    "db:up": "sh scripts/db-up.sh",
     "db:down": "docker compose down",
-    "db:generate": "pnpm --filter commerce db:generate",
-    "db:migrate": "pnpm --filter commerce db:migrate",
+    "db:generate": "pnpm --filter commerce db:generate && pnpm --filter analytics db:generate",
+    "db:migrate": "pnpm --filter commerce db:migrate && pnpm --filter analytics db:migrate",
     "db:seed": "pnpm --filter commerce db:seed",
-    "test:integration": "pnpm --filter commerce test:integration && pnpm --filter web test:integration"
+    "test:integration": "pnpm --filter commerce test:integration && pnpm --filter analytics test:integration && pnpm --filter web test:integration"
   }
 }
