@@ -1,8 +1,6 @@
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import Fastify from 'fastify'
 import { createYoga } from 'graphql-yoga'
-import { Pool } from 'pg'
-import { databaseConfig } from './db/connection.ts'
 import { orderLoaders } from './graphql/orders.ts'
 import { commerceSchema } from './graphql/schema.ts'
 import { customerIds } from './repository/customers.ts'
@@ -11,14 +9,8 @@ import { simulationRepository } from './repository/simulations.ts'
 import { orderService } from './service/orders.ts'
 import { simulationService } from './service/simulations.ts'
 
-export function createApp(webPort = 5173, db?: NodePgDatabase) {
+export function createApp(webPort: number, db: NodePgDatabase) {
   const app = Fastify()
-
-  if (!db) {
-    const pool = new Pool(databaseConfig())
-    app.addHook('onClose', async () => pool.end())
-    db = drizzle(pool)
-  }
 
   const simulations = simulationService(simulationRepository(db))
   const orders = orderService(orderRepository(db))

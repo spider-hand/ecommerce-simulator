@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import { createApp } from '../../src/app.ts'
 
 test('health is available without a database', async t => {
   // Arrange an in-memory Fastify server.
-  const app = createApp()
+  const app = createApp(5173, drizzle.mock())
   t.after(() => app.close())
 
   // Request the HTTP health endpoint.
@@ -17,7 +18,7 @@ test('health is available without a database', async t => {
 
 test('GraphQL resolves the browser health query', async t => {
   // Arrange the server with a custom web port.
-  const app = createApp(5174)
+  const app = createApp(5174, drizzle.mock())
   const origin = 'http://localhost:5174'
   t.after(() => app.close())
 
@@ -37,7 +38,7 @@ test('GraphQL resolves the browser health query', async t => {
 
 test('the web app can preflight a JSON POST', async t => {
   // Arrange the default local origin.
-  const app = createApp()
+  const app = createApp(5173, drizzle.mock())
   const origin = 'http://localhost:5173'
   t.after(() => app.close())
 
