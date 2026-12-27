@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import type { DashboardSnapshotFragment } from './graphql/operations.generated'
+import type { DashboardSnapshotFragment } from './api-client/commerce/graphql/operations.generated'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Dashboard } from './components/Dashboard'
 import { Header } from './components/Header'
-import { startSimulation } from './graphql/simulation'
+import { startSimulation } from './api-client/commerce/graphql/simulation'
 
 export function App() {
   const client = useQueryClient()

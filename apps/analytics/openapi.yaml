@@ -1,0 +1,72 @@
+openapi: 3.0.3
+info:
+  title: Analytics
+  version: 1.0.0
+servers:
+  - url: http://localhost:4001
+paths:
+  /simulations/{simulationId}/sales:
+    get:
+      operationId: getSales
+      tags: [Sales]
+      summary: Read the latest cumulative sales for a simulation
+      parameters:
+        - name: simulationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Pending until the first result is stored, including a result of zero.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesSummary'
+        '400':
+          description: Invalid simulation ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesError'
+        '503':
+          description: Sales data could not be read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesError'
+components:
+  schemas:
+    SalesSummary:
+      type: object
+      required: [simulationId, status, sales]
+      properties:
+        simulationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, ready]
+        sales:
+          description: Null while pending. A ready result includes totals even when both are zero.
+          type: object
+          nullable: true
+          required: [orderCount, revenueCents, updatedAt]
+          properties:
+            orderCount:
+              type: integer
+              minimum: 0
+            revenueCents:
+              type: integer
+              minimum: 0
+            updatedAt:
+              type: string
+              format: date-time
+    SalesError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum: [invalid_simulation_id, sales_unavailable]

@@ -4,3 +4,7 @@ dist/
 .env.local
 coverage/
 .DS_Store
+
+# OpenAPI Generator metadata and default ignore template
+apps/web/src/api-client/analytics/rest/.openapi-generator/
+apps/web/src/api-client/analytics/rest/.openapi-generator-ignore

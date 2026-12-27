@@ -9,7 +9,7 @@
 ## Documentation
 
 - Keep `README.md` focused on the architecture, tech stack, and one workflow for setting up, running, using, and stopping the simulator. Keep implementation status in `PLAN.md`.
-- Update the README when those details change and check affected links. Completing a step, session, or PR alone never requires a README change.
+- Only add to or update `README.md` when the user explicitly requests it. Check affected links when making requested changes.
 - Keep implementation steps in `PLAN.md` and session-specific commands, verification results, and change summaries in the PR or chat. Apply the ADR criteria below to architectural decisions.
 
 ## Test layout

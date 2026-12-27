@@ -4,10 +4,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../../src/App'
 import { Dashboard } from '../../src/components/Dashboard'
-import type { DashboardSnapshotFragment } from '../../src/graphql/operations.generated'
-import { startSimulation } from '../../src/graphql/simulation'
+import type { DashboardSnapshotFragment } from '../../src/api-client/commerce/graphql/operations.generated'
+import { startSimulation } from '../../src/api-client/commerce/graphql/simulation'
 
-vi.mock('../../src/graphql/simulation')
+vi.mock('../../src/api-client/commerce/graphql/simulation')
 vi.mock('../../src/components/Dashboard', () => ({ Dashboard: vi.fn(() => 'Dashboard') }))
 
 const run: DashboardSnapshotFragment = { id: 'one', intakeStatus: 'OPEN', inventory: [], orders: [] }

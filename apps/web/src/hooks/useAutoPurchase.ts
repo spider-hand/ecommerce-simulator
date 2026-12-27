@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ClientError } from 'graphql-request'
-import type { DashboardSnapshotFragment, PurchaseInput } from '../graphql/operations.generated'
-import { closeSimulation, getCustomerIds, purchase } from '../graphql/simulation'
+import type { DashboardSnapshotFragment, PurchaseInput } from '../api-client/commerce/graphql/operations.generated'
+import { closeSimulation, getCustomerIds, purchase } from '../api-client/commerce/graphql/simulation'
 import { generatePurchase, nextPurchaseDelayMs } from '../utils/purchase'
 
 export type Phase = 'Running' | 'Retrying' | 'Finishing' | 'Completed' | 'Error'

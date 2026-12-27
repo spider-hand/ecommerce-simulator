@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Dashboard } from '../../../src/components/Dashboard'
 import { Inventory } from '../../../src/components/Inventory'
-import type { DashboardSnapshotFragment } from '../../../src/graphql/operations.generated'
+import type { DashboardSnapshotFragment } from '../../../src/api-client/commerce/graphql/operations.generated'
 import { useAutoPurchase } from '../../../src/hooks/useAutoPurchase'
 import { useSimulation } from '../../../src/hooks/useSimulation'
 

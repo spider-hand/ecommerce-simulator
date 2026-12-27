@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { OrderSummaryFragment } from '../graphql/operations.generated'
+import type { OrderSummaryFragment } from '../api-client/commerce/graphql/operations.generated'
 import { formatUsd } from '../utils/formatUsd'
 
 type Props = {

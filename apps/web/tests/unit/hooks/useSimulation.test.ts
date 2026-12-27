@@ -2,11 +2,11 @@ import { createElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getSimulation } from '../../../src/graphql/simulation'
-import type { DashboardSnapshotFragment } from '../../../src/graphql/operations.generated'
+import { getSimulation } from '../../../src/api-client/commerce/graphql/simulation'
+import type { DashboardSnapshotFragment } from '../../../src/api-client/commerce/graphql/operations.generated'
 import { useSimulation } from '../../../src/hooks/useSimulation'
 
-vi.mock('../../../src/graphql/simulation')
+vi.mock('../../../src/api-client/commerce/graphql/simulation')
 
 const run: DashboardSnapshotFragment = { id: 'first', intakeStatus: 'OPEN', inventory: [], orders: [] }
 

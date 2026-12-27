@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { getSimulation } from '../graphql/simulation'
-import type { DashboardSnapshotFragment } from '../graphql/operations.generated'
+import { getSimulation } from '../api-client/commerce/graphql/simulation'
+import type { DashboardSnapshotFragment } from '../api-client/commerce/graphql/operations.generated'
 
 export function useSimulation(initial: DashboardSnapshotFragment) {
   const { data, isError } = useQuery({

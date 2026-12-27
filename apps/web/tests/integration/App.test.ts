@@ -2,12 +2,12 @@ import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import * as api from '../../src/graphql/simulation'
+import * as api from '../../src/api-client/commerce/graphql/simulation'
 import * as autoPurchase from '../../src/hooks/useAutoPurchase'
-import { closeSimulation, getSimulation } from '../../src/graphql/simulation'
+import { closeSimulation, getSimulation } from '../../src/api-client/commerce/graphql/simulation'
 import { App } from '../../src/App'
-import { client } from '../../src/graphql'
-import type { OrderSummaryFragment } from '../../src/graphql/operations.generated'
+import { client } from '../../src/api-client/commerce/graphql'
+import type { OrderSummaryFragment } from '../../src/api-client/commerce/graphql/operations.generated'
 
 afterEach(() => {
   cleanup()

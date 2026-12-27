@@ -4,13 +4,13 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { GraphQLError } from 'graphql'
 import { ClientError } from 'graphql-request'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { DashboardSnapshotFragment } from '../../../src/graphql/operations.generated'
-import { closeSimulation, getCustomerIds, getSimulation, purchase } from '../../../src/graphql/simulation'
+import type { DashboardSnapshotFragment } from '../../../src/api-client/commerce/graphql/operations.generated'
+import { closeSimulation, getCustomerIds, getSimulation, purchase } from '../../../src/api-client/commerce/graphql/simulation'
 import { useSimulation } from '../../../src/hooks/useSimulation'
 import { generatePurchase, nextPurchaseDelayMs } from '../../../src/utils/purchase'
 import { useAutoPurchase } from '../../../src/hooks/useAutoPurchase'
 
-vi.mock('../../../src/graphql/simulation')
+vi.mock('../../../src/api-client/commerce/graphql/simulation')
 vi.mock('../../../src/utils/purchase', { spy: true })
 
 const key = ['simulation', 'run']

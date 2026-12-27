@@ -1,4 +1,4 @@
-import type { DashboardSnapshotFragment } from '../graphql/operations.generated'
+import type { DashboardSnapshotFragment } from '../api-client/commerce/graphql/operations.generated'
 import { formatUsd } from '../utils/formatUsd'
 
 export function Inventory({ items }: { items: DashboardSnapshotFragment['inventory'] }) {

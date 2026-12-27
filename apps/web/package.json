@@ -4,9 +4,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "codegen": "graphql-codegen",
+    "codegen": "graphql-codegen && pnpm codegen:analytics",
+    "codegen:analytics": "openapi-generator-cli generate",
+    "codegen:check": "graphql-codegen --check && pnpm codegen:analytics && git diff --exit-code -- src/api-client/analytics/rest",
     "test": "vitest run --environment jsdom tests/unit",
-    "test:integration": "pnpm --filter commerce exec node --test tests/integration/web.ts",
+    "test:integration": "pnpm --filter commerce exec node --test tests/integration/web.ts && pnpm --filter analytics exec node --test tests/integration/web.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build"
   },
@@ -22,6 +24,7 @@
     "@graphql-codegen/cli": "8.0.0",
     "@graphql-codegen/typed-document-node": "8.0.0",
     "@graphql-codegen/typescript-operations": "7.0.5",
+    "@openapitools/openapi-generator-cli": "2.45.0",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@types/node": "24.19.5",

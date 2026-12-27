@@ -1,7 +1,7 @@
 import { Header } from './Header'
 import { useAutoPurchase } from '../hooks/useAutoPurchase'
 import { OrderList } from './OrderList'
-import type { DashboardSnapshotFragment } from '../graphql/operations.generated'
+import type { DashboardSnapshotFragment } from '../api-client/commerce/graphql/operations.generated'
 import { useSimulation } from '../hooks/useSimulation'
 import { Inventory } from './Inventory'
 
