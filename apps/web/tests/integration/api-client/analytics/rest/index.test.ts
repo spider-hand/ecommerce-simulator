@@ -7,16 +7,13 @@ it('receives sales history and best sellers in the expected JSON formats over HT
   const simulationId = process.env.ANALYTICS_TEST_ID!
 
   // Send both requests through the generated client.
-  const history = await api.getSales({ simulationId })
+  const history = await api.getRevenueBySecond({ simulationId, limit: 60 })
   const ranking = await api.getBestSellers({ simulationId })
 
   // Check the fields and runtime types consumed by the web app.
   expect(history).toEqual([{
     windowEnd: expect.any(String),
     revenueCents: expect.any(Number),
-    orderCount: expect.any(Number),
-    cumulativeRevenueCents: expect.any(Number),
-    cumulativeOrderCount: expect.any(Number),
   }])
   expect(ranking).toEqual([{ productId: expect.any(String), quantity: expect.any(Number) }])
 })

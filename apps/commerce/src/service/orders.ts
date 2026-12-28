@@ -4,7 +4,6 @@ import type { OrderRepository } from '../repository/orders.ts'
 export function orderService(repository: OrderRepository) {
   return {
     list: repository.list,
-    find: repository.find,
     customerNames: repository.customerNames,
     items: repository.items,
 

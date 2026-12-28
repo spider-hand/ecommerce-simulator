@@ -21,7 +21,7 @@ test('only the configured web origin can read responses across origins', async t
   t.after(() => app.close())
 
   // Request the same route from the configured and default origins.
-  const url = '/simulations/invalid/sales'
+  const url = '/simulations/invalid/revenue-by-second?limit=60'
   const allowed = await app.inject({ url, headers: { origin: 'http://localhost:5174' } })
   const denied = await app.inject({ url, headers: { origin: 'http://localhost:5173' } })
 

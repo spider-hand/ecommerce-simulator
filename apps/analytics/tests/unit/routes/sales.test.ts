@@ -11,7 +11,8 @@ function setup(t: TestContext, repository: ReturnType<typeof salesRepository>) {
 
   salesRoutes(app, repository)
 
-  return (id: string) => app.inject({ method: 'GET', url: `/simulations/${id}/sales` })
+  return (id: string, query = '?limit=60') =>
+    app.inject({ method: 'GET', url: `/simulations/${id}/revenue-by-second${query}` })
 }
 
 test('sales rejects invalid IDs before querying the repository', async t => {
@@ -28,22 +29,24 @@ test('sales rejects invalid IDs before querying the repository', async t => {
   assert.equal(history.mock.callCount(), 0)
 })
 
-test('sales returns stored zero values and a UTC window end', async t => {
-  // Supply a stored second with zero totals.
-  const id = randomUUID()
-  const windowEnd = new Date('2026-01-01T12:00:00Z')
-  const point = { windowEnd, revenueCents: 0, orderCount: 0, cumulativeRevenueCents: 0, cumulativeOrderCount: 0 }
-  const history = t.mock.fn(async (_id: string) => [point])
-  const get = setup(t, { history })
+for (const limit of [1, 60]) {
+  test(`sales accepts limit ${limit} and returns stored zero values with UTC window ends`, async t => {
+    // Supply a stored second with zero totals.
+    const id = randomUUID()
+    const windowEnd = new Date('2026-01-01T12:00:00Z')
+    const point = { windowEnd, revenueCents: 0 }
+    const history = t.mock.fn(async (_id: string, _limit: number) => [point])
+    const get = setup(t, { history })
 
-  // Request sales for this simulation.
-  const response = await get(id)
+    // Request sales for this simulation.
+    const response = await get(id, `?limit=${limit}`)
 
-  // Preserve the stored row even though its totals are zero.
-  assert.equal(response.statusCode, 200)
-  assert.deepEqual(response.json(), [{ ...point, windowEnd: windowEnd.toISOString() }])
-  assert.deepEqual(history.mock.calls[0].arguments, [id])
-})
+    // Preserve the stored row even though its totals are zero.
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(response.json(), [{ ...point, windowEnd: windowEnd.toISOString() }])
+    assert.deepEqual(history.mock.calls[0].arguments, [id, limit])
+  })
+}
 
 test('sales reports a failed read without exposing database details', async t => {
   // Simulate an unavailable database.
@@ -57,4 +60,21 @@ test('sales reports a failed read without exposing database details', async t =>
   // Return only the public error code.
   assert.equal(response.statusCode, 503)
   assert.deepEqual(response.json(), { error: 'sales_unavailable' })
+})
+
+test('revenue requires a single integer limit from 1 to 60', async t => {
+  // Track reads for a valid simulation.
+  const history = t.mock.fn(async () => [])
+  const get = setup(t, { history })
+
+  // Try missing, repeated and invalid limits.
+  for (const query of ['', '?limit=1&limit=2', '?limit=0', '?limit=-1', '?limit=1.5', '?limit=61', '?limit=1e1', '?limit=abc']) {
+    const response = await get(randomUUID(), query)
+
+    // Reject the request before reaching PostgreSQL.
+    assert.equal(response.statusCode, 400)
+    assert.deepEqual(response.json(), { error: 'invalid_limit' })
+  }
+
+  assert.equal(history.mock.callCount(), 0)
 })

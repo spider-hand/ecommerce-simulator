@@ -14,15 +14,6 @@ export function orderRepository(db: NodePgDatabase) {
       return limit === undefined ? query : query.limit(limit)
     },
 
-    async find(simulationId: string, id: string) {
-      if (!uuidPattern.test(id)) return undefined
-
-      const [order] = await db.select().from(orders)
-        .where(and(eq(orders.simulationId, simulationId), eq(orders.id, id)))
-
-      return order
-    },
-
     async customerNames(ids: readonly string[]) {
       return db.select({ id: customers.id, name: customers.name }).from(customers)
         .where(inArray(customers.id, ids))

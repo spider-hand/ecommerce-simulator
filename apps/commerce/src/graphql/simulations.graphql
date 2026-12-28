@@ -11,13 +11,11 @@ type Simulation {
   inventory: [InventoryItem!]!
 }
 
-extend type Query {
+type Query {
   currentSimulation: Simulation
-  simulation(id: ID!): Simulation!
 }
 
 type Mutation {
   startSimulation: Simulation!
   restartSimulation(simulationId: ID!): Simulation!
-  closeSimulation(simulationId: ID!): Simulation!
 }

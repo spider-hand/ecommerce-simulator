@@ -98,37 +98,37 @@ Web で既存の `SalesApi.getBestSellers({ simulationId })` を使い、累計�
 
 ### 11. Analytics API で直近の区間売上を取得する
 
-Sales trend は、Flink が集計した1秒ごとの売上を1点として表示する。Web は初期値として直近60区間（`limit=60`）を指定する。注文のある秒だけが保存されるため、60区間が60秒を超えることもある。
+Revenue over time は、Flink が集計した1秒ごとの売上を1点として表示する。Web は初期値として直近60区間（`limit=60`）を指定する。注文のある秒だけが保存されるため、60区間が60秒を超えることもある。
 
 既存の売上取得処理を区間売上用に改修する。全件取得と累計計算を廃止し、長時間運転しても毎回の読み取りと転送を指定件数に抑える。保存済みの履歴と Flink の集計は維持する。
 
 1秒ごとの売上額を返すことが伝わるよう、`GET /simulations/{simulationId}/sales` を `GET /simulations/{simulationId}/revenue-by-second` に置き換える。`getSales` を `getRevenueBySecond`、`SalesPoint` を `RevenuePoint` に変更する。旧パスは併設せず、ルートのテストで旧パスが404になることを確認する。
 
-- [ ] `apps/analytics/openapi.yaml` で売上取得に必須の正整数 `limit` を追加する。応答の各点には `windowEnd` と `revenueCents` だけを残し、`orderCount`、`cumulativeRevenueCents`、`cumulativeOrderCount` を削除する。互換性が変わるため、Web の API クライアントを再生成し、呼び出し側も同時に更新する。
-- [ ] `salesRoutes` で ID と `limit` を検証する。`salesRepository.history` から累計のウィンドウ関数を削除し、対象の回の最新 N 件を SQL で `windowEnd` の降順に取得してから古い順に返す。
-- [ ] ルートの単体テストで正常応答、ID 不正、件数の省略・不正（400）、取得失敗（503）を確認する。PostgreSQL 統合テストでは集計前に空配列が返り、別の回が混在しても対象の61区間に対して `limit=60` で2〜61番目の区間売上が順に返ることを確認する。
-- [ ] `bestSellers.test.ts` の売上照合も `limit` と区間売上に合わせる。Best sellers が使う `/best-sellers` と Docker Compose が使う `/health` は残す。
+- [x] `apps/analytics/openapi.yaml` で売上取得に必須の1〜60の整数 `limit` を追加する。応答の各点には `windowEnd` と `revenueCents` だけを残し、`orderCount`、`cumulativeRevenueCents`、`cumulativeOrderCount` を削除する。互換性が変わるため、Web の API クライアントを再生成し、呼び出し側も同時に更新する。
+- [x] `salesRoutes` で ID と `limit` を検証する。`salesRepository.history` から累計のウィンドウ関数を削除し、対象の回の最新 N 件を SQL で `windowEnd` の降順に取得してから古い順に返す。
+- [x] ルートの単体テストで正常応答、ID 不正、件数の省略・不正（400）、取得失敗（503）を確認する。PostgreSQL 統合テストでは集計前に空配列が返り、別の回が混在しても対象の61区間に対して `limit=60` で2〜61番目の区間売上が順に返ることを確認する。
+- [x] `bestSellers.test.ts` の売上照合も `limit` と区間売上に合わせる。Best sellers が使う `/best-sellers` と Docker Compose が使う `/health` は残す。
 
 ### 12. 売上グラフを約5秒ごとに更新する
 
-`apps/web/src/hooks/useSales.ts` を `useRevenueBySecond.ts` に改名し、初回はすぐに `simulationId` と `limit` を指定して `getRevenueBySecond` を呼び出す。以降は約5秒ごとに同じ区間数を取得する。既存の1秒ポーリングを置き換え、Best sellers の更新間隔は維持する。
+`apps/web/src/hooks/useSales.ts` に `useRevenueBySecond` と `useBestSellers` をまとめる。売上グラフの初回表示時に `simulationId` と `limit` を指定して `getRevenueBySecond` を呼び出す。以降は約5秒ごとに同じ区間数を取得する。既存の1秒ポーリングを置き換え、Best sellers の更新間隔は維持する。
 
-- [ ] `simulationId` と `limit` をクエリキーに含める。取得のたびに表示範囲を丸ごと差し替え、更新間に届いた複数の区間や同じ時刻の訂正を反映する。
-- [ ] フックの単体テストで初回と5秒後のリクエスト、同じ結果を再取得しても点が増えないこと、Restart 後に旧回の遅延応答が混ざらないことを確認する。
+- [x] `simulationId` と `limit` をクエリキーに含める。取得のたびに表示範囲を丸ごと差し替え、更新間に届いた複数の区間や同じ時刻の訂正を反映する。
+- [x] フックの単体テストで初回と5秒後のリクエスト、同じ結果を再取得しても点が増えないこと、Restart 後に旧回の遅延応答が混ざらないことを確認する。
 
 ### 13. 下段の全幅パネルに売上の推移を表示する
 
-既存の `CumulativeSales` を同じ位置で `SalesTrend` に置き換え、通常時は他のセクションと揃えた見出し Sales trend と折れ線グラフ1本だけを表示する。Revenue、Orders、Last updated の数値欄を外し、凡例や期間切り替えは設けない。
+既存の `CumulativeSales` を同じ位置で `RevenueOverTime` に置き換え、通常時は他のセクションと揃えた見出し Revenue over time と ECharts の折れ線グラフ1本だけを表示する。Revenue、Orders、Last updated の数値欄を外し、凡例や期間切り替えは設けない。
 
-- [ ] 横軸は `windowEnd` の実時刻、縦軸は各秒の `revenueCents` をドルに換算した金額（USD）とする。未集計の秒を売上ゼロとして追加しない。1点だけのときも位置が分かるようにする。
-- [ ] コンポーネントの単体テストで集計待ち、1点、複数点、取得失敗を確認する。同じ回の更新失敗時は直前のグラフを残し、復旧時にエラーを消す。
-- [ ] 実画面でデスクトップと狭い画面の両方を確認する。下段の幅に収まり、更新で古い点が範囲外に出て、Restart 直後は前の回の線が消えることを確認する。
+- [x] 横軸は `windowEnd` の実時刻、縦軸は各秒の `revenueCents` をドルに換算した金額（USD）とする。取得した最初と最後の区間の間で、未集計の秒はクライアントの描画時に売上ゼロとして補完する。1点だけのときも位置が分かるようにする。
+- [x] `RevenueOverTime` で取得状態を扱い、別ファイルの `RevenueChart` で描画する。各コンポーネントの単体テストで集計待ち、1点、複数点、ゼロ補完、取得失敗を確認する。同じ回の更新失敗時は直前のグラフを残し、復旧時にエラーを消す。
+- [x] 実画面でデスクトップと狭い画面の両方を確認する。下段の幅に収まり、更新で古い点が範囲外に出て、Restart 直後は前の回の線が消えることを確認する。
 
 ### 14. Commerce の未使用 GraphQL 操作を削除する
 
 Web が使う `currentSimulation`、`startSimulation`、`restartSimulation` と、在庫・注文一覧の取得を維持する。削除対象をテストの準備や後片付けにも使っているため、先にテストを移行する。
 
-- [ ] Commerce の GraphQL 統合テストから、購入の冪等性、在庫競合、ロールバック、終了済みの回への注文拒否を検証するケースを、注文サービスと PostgreSQL を通す統合テストに移す。
-- [ ] Web の `tests/integration/helpers/commerce.ts`、`App.test.ts`、`simulation.test.ts` で、注文の準備、旧回の確認、後片付けをテスト用のデータ準備・照合処理に移す。画面からの操作は本番と同じ GraphQL を通し、101件中の最新100件の表示、履歴の保持、Restart 後の切り替えを引き続き検証する。
-- [ ] `Query.health`、`Query.customerIds`、`Query.simulation`、`Simulation.order`、`Mutation.purchase`、`Mutation.closeSimulation` をスキーマとリゾルバーから削除する。不要になった購入入力型や依存の受け渡しを整理し、`currentSimulation` を残して `Query` 型を定義する。
-- [ ] Web の GraphQL 型を再生成し、Commerce と Web の単体・統合テストを更新する。HTTP の `/health`、自動注文が使う顧客 ID 取得と購入処理、Restart 時の旧回の終了が引き続き動作することを確認する。
+- [x] Commerce の GraphQL 統合テストから、購入の冪等性、在庫競合、ロールバック、終了済みの回への注文拒否を検証するケースを、注文サービスと PostgreSQL を通す統合テストに移す。
+- [x] Web の `tests/integration/helpers/commerce.ts`、`App.test.ts`、`simulation.test.ts` で、注文の準備、旧回の確認、後片付けをテスト用のデータ準備・照合処理に移す。画面からの操作は本番と同じ GraphQL を通し、101件中の最新100件の表示、履歴の保持、Restart 後の切り替えを引き続き検証する。
+- [x] `Query.health`、`Query.customerIds`、`Query.simulation`、`Simulation.order`、`Mutation.purchase`、`Mutation.closeSimulation` をスキーマとリゾルバーから削除する。不要になった購入入力型や依存の受け渡しを整理し、`currentSimulation` を残して `Query` 型を定義する。
+- [x] Web の GraphQL 型を再生成し、Commerce と Web の単体・統合テストを更新する。HTTP の `/health`、自動注文が使う顧客 ID 取得と購入処理、Restart 時の旧回の終了が引き続き動作することを確認する。

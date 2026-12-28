@@ -16,7 +16,7 @@ test('health is available without a database', async t => {
   assert.deepEqual(response.json(), { status: 'ok' })
 })
 
-test('GraphQL resolves the browser health query', async t => {
+test('GraphQL resolves the browser query', async t => {
   // Arrange the server with a custom web port.
   const app = createApp(5174, drizzle.mock())
   const origin = 'http://localhost:5174'
@@ -27,13 +27,13 @@ test('GraphQL resolves the browser health query', async t => {
     method: 'POST',
     url: '/graphql',
     headers: { origin },
-    payload: { query: 'query CheckCommerce { health }' },
+    payload: { query: '{ __typename }' },
   })
 
   // Expect a browser-readable GraphQL response.
   assert.equal(response.statusCode, 200)
   assert.equal(response.headers['access-control-allow-origin'], origin)
-  assert.deepEqual(response.json(), { data: { health: 'ok' } })
+  assert.deepEqual(response.json(), { data: { __typename: 'Query' } })
 })
 
 test('the web app can preflight a JSON POST', async t => {

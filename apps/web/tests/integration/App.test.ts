@@ -4,20 +4,21 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SalesApi } from '../../src/api-client/analytics/rest'
 import { App } from '../../src/App'
-import { client } from '../../src/api-client/commerce/graphql'
 import type { DashboardSnapshotFragment } from '../../src/api-client/commerce/graphql/operations.generated'
-import { closeSimulation, purchase } from './helpers/commerce'
+import { closeSimulation, getSimulation, purchase } from './helpers/commerce'
 
-async function getSimulation(id: string) {
-  const result = await client.request<{ simulation: { intakeStatus: string; orders: { id: string }[] } }>(
-    'query Run($id: ID!) { simulation(id: $id) { intakeStatus orders(limit: 1) { id } } }',
-    { id },
-  )
-
-  return result.simulation
-}
+// jsdom has no layout engine. Exercise the chart's accessible output.
+vi.mock('echarts/core', () => ({
+  use: vi.fn(),
+  init: () => ({ setOption: vi.fn(), dispose: vi.fn() }),
+}))
 
 beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    disconnect() {}
+  })
+
   // This suite runs Commerce in isolation from Analytics.
   vi.spyOn(SalesApi.prototype, 'getBestSellers').mockResolvedValue([])
 })
@@ -25,11 +26,12 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 it('updates inventory and shows purchases newest first', async () => {
   // Keep the three manual orders isolated from automatic purchases.
-  vi.spyOn(SalesApi.prototype, 'getSales').mockResolvedValue([])
+  vi.spyOn(SalesApi.prototype, 'getRevenueBySecond').mockResolvedValue([])
   const cache = new QueryClient()
   render(createElement(QueryClientProvider, { client: cache }, createElement(App)))
   fireEvent.click(await screen.findByText('Start'))
@@ -62,7 +64,7 @@ it('updates inventory and shows purchases newest first', async () => {
 
 it('restarts a running store and keeps the previous history separate', async () => {
   // Use real Commerce and supply analytics only for the original run.
-  const sales = vi.spyOn(SalesApi.prototype, 'getSales').mockResolvedValue([])
+  const sales = vi.spyOn(SalesApi.prototype, 'getRevenueBySecond').mockResolvedValue([])
   const cache = new QueryClient()
   render(createElement(QueryClientProvider, { client: cache }, createElement(App)))
   fireEvent.click(await screen.findByText('Start'))
@@ -74,9 +76,6 @@ it('restarts a running store and keeps the previous history separate', async () 
   const point = {
     windowEnd: '2026-01-01T12:00:00Z',
     revenueCents: 8800,
-    orderCount: 2,
-    cumulativeRevenueCents: 8800,
-    cumulativeOrderCount: 2,
   }
 
   sales.mockImplementation(async ({ simulationId }) => simulationId === id ? [point] : [])
@@ -84,21 +83,21 @@ it('restarts a running store and keeps the previous history separate', async () 
   vi.mocked(SalesApi.prototype.getBestSellers).mockImplementation(async ({ simulationId }) =>
     simulationId === id ? [{ productId: 'mouse', quantity: 12 }] : [])
 
-  const summary = within(screen.getByRole('region', { name: 'Cumulative sales' }))
-  await summary.findByText('$88.00', {}, { timeout: 4000 })
+  const summary = within(screen.getByRole('region', { name: 'Revenue over time' }))
+  await summary.findByRole('img', { name: /\$88.00/ }, { timeout: 7000 })
   expect(summary.queryByRole('alert')).toBeNull()
   await within(screen.getByRole('region', { name: 'Best sellers' })).findByText('Mouse', {}, { timeout: 4000 })
 
   // Restart without stopping Commerce.
   fireEvent.click(screen.getByRole('button', { name: 'Restart' }))
-  await screen.findByText('Waiting for sales data')
+  await screen.findByText('Waiting for revenue data')
 
   // Only the new run is active, with every item restocked and no old sales.
   const nextId = current().id
   expect(nextId).not.toBe(id)
-  expect(sales).toHaveBeenCalledWith({ simulationId: nextId }, expect.anything())
-  expect(screen.getByText('Waiting for sales data')).toBeTruthy()
-  expect(screen.queryByText('$88.00')).toBeNull()
+  expect(sales).toHaveBeenCalledWith({ simulationId: nextId, limit: 60 }, expect.anything())
+  expect(screen.getByText('Waiting for revenue data')).toBeTruthy()
+  expect(screen.queryByRole('img', { name: /\$88.00/ })).toBeNull()
   expect(screen.getByText('Waiting for ranking data')).toBeTruthy()
   expect(within(screen.getByRole('region', { name: 'Live orders' })).getAllByRole('listitem')).toHaveLength(1)
 
@@ -113,7 +112,7 @@ it('restarts a running store and keeps the previous history separate', async () 
 
 it('keeps two dashboards on the same run without generating browser orders', async () => {
   // Open two independent query caches against Commerce without its background worker.
-  vi.spyOn(SalesApi.prototype, 'getSales').mockResolvedValue([])
+  vi.spyOn(SalesApi.prototype, 'getRevenueBySecond').mockResolvedValue([])
   const first = new QueryClient()
   const second = new QueryClient()
   const id = (cache: QueryClient) => cache.getQueryData<{ id: string }>(['currentSimulation'])?.id

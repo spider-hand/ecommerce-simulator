@@ -2,12 +2,12 @@ import { createElement } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Dashboard } from '../../../src/components/Dashboard'
-import { CumulativeSales } from '../../../src/components/CumulativeSales'
+import { RevenueOverTime } from '../../../src/components/RevenueOverTime'
 import { BestSellers } from '../../../src/components/BestSellers'
 import { Inventory } from '../../../src/components/Inventory'
 import type { DashboardSnapshotFragment } from '../../../src/api-client/commerce/graphql/operations.generated'
 
-vi.mock('../../../src/components/CumulativeSales', () => ({ CumulativeSales: vi.fn(() => null) }))
+vi.mock('../../../src/components/RevenueOverTime', () => ({ RevenueOverTime: vi.fn(() => null) }))
 vi.mock('../../../src/components/OrderList', () => ({ OrderList: vi.fn(() => null) }))
 vi.mock('../../../src/components/BestSellers', () => ({ BestSellers: vi.fn(() => null) }))
 vi.mock('../../../src/components/Inventory', () => ({ Inventory: vi.fn(() => null) }))
@@ -33,7 +33,7 @@ it('displays inventory, ranking and sales for the running simulation', () => {
   expect(screen.getByRole('status').textContent).toBe('Running')
   expect(vi.mocked(Inventory).mock.calls.at(-1)?.[0].items).toEqual(simulation.inventory)
   expect(vi.mocked(BestSellers).mock.calls.at(-1)?.[0]).toEqual({ simulationId: initial.id, inventory: simulation.inventory })
-  expect(vi.mocked(CumulativeSales).mock.calls.at(-1)?.[0].simulationId).toBe(initial.id)
+  expect(vi.mocked(RevenueOverTime).mock.calls.at(-1)?.[0].simulationId).toBe(initial.id)
 })
 
 it('disables Restart while pending and offers another attempt after failure', () => {

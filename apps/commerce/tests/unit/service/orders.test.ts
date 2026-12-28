@@ -6,7 +6,6 @@ const reads = {
   customerNames: async () => assert.fail('unexpected customer names'),
   items: async () => assert.fail('unexpected items'),
   list: async () => assert.fail('unexpected list'),
-  find: async () => assert.fail('unexpected find'),
 }
 
 const item = { productId: 'mouse', quantity: 2 }

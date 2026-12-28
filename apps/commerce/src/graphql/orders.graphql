@@ -1,15 +1,3 @@
-input PurchaseItemInput {
-  productId: ID!
-  quantity: Int!
-}
-
-input PurchaseInput {
-  simulationId: ID!
-  customerId: ID!
-  requestKey: String!
-  items: [PurchaseItemInput!]!
-}
-
 type Order {
   id: ID!
   simulationId: ID!
@@ -18,11 +6,6 @@ type Order {
   confirmedAt: DateTime!
   totalCents: Int!
   items: [OrderItem!]!
-}
-
-extend type Mutation {
-  """Reuse a key only for retries. Within a simulation the first confirmed order wins."""
-  purchase(input: PurchaseInput!): Order!
 }
 
 type OrderItem {
@@ -35,5 +18,4 @@ type OrderItem {
 extend type Simulation {
   """Newest first. Omit limit for all orders, or supply a nonnegative count."""
   orders(limit: Int): [Order!]!
-  order(id: ID!): Order!
 }

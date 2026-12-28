@@ -21,7 +21,11 @@ test('web integration against an isolated Commerce server', async t => {
   // Run the web suite while the server is accepting requests.
   const suite = spawn('pnpm', ['--filter', 'web', 'exec', 'vitest', 'run', '--no-file-parallelism', '--environment', 'jsdom', 'tests/integration', '--exclude', 'tests/integration/api-client/analytics/**'], {
     stdio: 'inherit',
-    env: { ...process.env, COMMERCE_PORT: new URL(url).port },
+    env: {
+      ...process.env,
+      COMMERCE_PORT: new URL(url).port,
+      COMMERCE_TEST_PORT: String(client.options.port),
+    },
   })
 
   // Propagate any failed UI assertion to the root test command.

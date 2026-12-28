@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
-import { client } from '../../../../../src/api-client/commerce/graphql'
-import { closeSimulation, purchase } from '../../../helpers/commerce'
+import { closeSimulation, getSimulation, purchase } from '../../../helpers/commerce'
 import { currentSimulation, startSimulation } from '../../../../../src/api-client/commerce/graphql/simulation'
 
 it('shows the newest 100 orders on start and refresh without losing history', async () => {
@@ -21,9 +20,7 @@ it('shows the newest 100 orders on start and refresh without losing history', as
     // Read the open run through both dashboard operations and the full order history.
     const initial = await startSimulation()
     const refreshed = await currentSimulation(AbortSignal.timeout(5000))
-    const { simulation } = await client.request<{ simulation: { orders: { id: string }[] } }>(
-      'query History($id: ID!) { simulation(id: $id) { orders { id } } }', { id },
-    )
+    const simulation = await getSimulation(id)
 
     // The display limit leaves the oldest confirmed order in the store.
     expect(initial.orders.map(order => order.id)).toEqual(ids.slice(0, 100))

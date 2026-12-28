@@ -2,19 +2,19 @@ import { createElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { SalesApi, type SalesPoint } from '../../../src/api-client/analytics/rest'
-import { useSales } from '../../../src/hooks/useSales'
+import { SalesApi, type BestSeller, type RevenuePoint } from '../../../src/api-client/analytics/rest'
+import { useBestSellers, useRevenueBySecond } from '../../../src/hooks/useSales'
 
-const sales: SalesPoint[] = [
-  { windowEnd: '2026-01-01T11:59:59Z', revenueCents: 4000, orderCount: 1, cumulativeRevenueCents: 4000, cumulativeOrderCount: 1 },
-  { windowEnd: '2026-01-01T12:00:00Z', revenueCents: 4800, orderCount: 1, cumulativeRevenueCents: 8800, cumulativeOrderCount: 2 },
+const revenuePoints: RevenuePoint[] = [
+  { windowEnd: '2026-01-01T11:59:59Z', revenueCents: 4000 },
+  { windowEnd: '2026-01-01T12:00:00Z', revenueCents: 4800 },
 ]
 
-function observe() {
+function observe<T>(hook: (simulationId: string) => T) {
   vi.useFakeTimers()
   const client = new QueryClient()
 
-  return renderHook(useSales, {
+  return renderHook(hook, {
     initialProps: 'one',
     wrapper: ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children),
   })
@@ -31,67 +31,113 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('requests sales from the configured port and cancels on unmount', async () => {
+it('requests revenue from the configured port and cancels on unmount', async () => {
   // Capture the generated request before it reaches Analytics.
   const fetch = vi.fn<typeof globalThis.fetch>().mockReturnValue(new Promise(() => {}))
   vi.stubGlobal('fetch', fetch)
 
   // Start and stop observing this run.
-  const { unmount } = observe()
+  const { unmount } = observe(useRevenueBySecond)
   await advance(0)
   unmount()
 
   // The actual HTTP request includes the ID and receives the abort signal.
   expect(fetch).toHaveBeenCalledWith(
-    'http://localhost:' + import.meta.env.ANALYTICS_PORT + '/simulations/one/sales',
+    'http://localhost:' + import.meta.env.ANALYTICS_PORT + '/simulations/one/revenue-by-second?limit=60',
     expect.objectContaining({ method: 'GET' }),
   )
   expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true)
 })
 
-it('polls pending sales every second and retains the last result until recovery', async () => {
+it('polls pending revenue every five seconds and retains the last result until recovery', async () => {
   // Provide a pending result, a populated result, an outage and a recovery.
   const updated = [
-    { ...sales[0], revenueCents: 5100, orderCount: 2, cumulativeRevenueCents: 5100, cumulativeOrderCount: 2 },
-    { ...sales[1], cumulativeRevenueCents: 9900, cumulativeOrderCount: 3 },
+    { ...revenuePoints[0], revenueCents: 5100 },
+    revenuePoints[1],
   ]
 
-  const getSales = vi.spyOn(SalesApi.prototype, 'getSales')
+  const getRevenueBySecond = vi.spyOn(SalesApi.prototype, 'getRevenueBySecond')
     .mockResolvedValueOnce([])
-    .mockResolvedValueOnce(sales)
+    .mockResolvedValueOnce(revenuePoints)
     .mockRejectedValueOnce(Error('Unavailable'))
     .mockResolvedValue(updated)
 
   // Observe the first two requests.
-  const { result } = observe()
-  await advance(990)
-  expect(result.current.sales).toEqual([])
-  expect(getSales).toHaveBeenCalledTimes(1)
+  const { result } = observe(useRevenueBySecond)
+  await advance(4990)
+  expect(result.current.revenuePoints).toEqual([])
+  expect(getRevenueBySecond).toHaveBeenCalledTimes(1)
   await advance(20)
-  expect(result.current.sales).toEqual(sales)
+  expect(result.current.revenuePoints).toEqual(revenuePoints)
 
   // Keep the last figures on failure, then replace them and clear the warning.
-  await advance(1000)
-  expect(result.current).toEqual({ sales, isGetSalesError: true })
-  await advance(1000)
-  expect(result.current).toEqual({ sales: updated, isGetSalesError: false })
+  await advance(5000)
+  expect(result.current).toEqual({ revenuePoints, isGetRevenueError: true })
+  await advance(5000)
+  expect(result.current).toEqual({ revenuePoints: updated, isGetRevenueError: false })
+
+  // Polling an unchanged window must not append duplicate points.
+  await advance(5000)
+  expect(result.current.revenuePoints).toEqual(updated)
 })
 
 it('ignores a previous run that resolves after restart', async () => {
   // Leave the first request in flight while the next run is pending.
-  const late = Promise.withResolvers<SalesPoint[]>()
-  const getSales = vi.spyOn(SalesApi.prototype, 'getSales')
+  const late = Promise.withResolvers<RevenuePoint[]>()
+  const getRevenueBySecond = vi.spyOn(SalesApi.prototype, 'getRevenueBySecond')
     .mockReturnValueOnce(late.promise)
     .mockResolvedValue([])
-  const { result, rerender } = observe()
+  const { result, rerender } = observe(useRevenueBySecond)
 
   // Switch runs and deliver the old response last.
   rerender('two')
   await advance(10)
-  late.resolve(sales)
+  late.resolve(revenuePoints)
   await advance(10)
 
   // Keep the new run independent even if the old request ignores cancellation.
-  expect(getSales).toHaveBeenLastCalledWith({ simulationId: 'two' }, expect.anything())
-  expect(result.current).toEqual({ sales: [], isGetSalesError: false })
+  expect(getRevenueBySecond).toHaveBeenLastCalledWith({ simulationId: 'two', limit: 60 }, expect.anything())
+  expect(result.current).toEqual({ revenuePoints: [], isGetRevenueError: false })
+})
+
+it('polls every second and keeps the last ranking until Analytics recovers', async () => {
+  // Fail the first refresh and return a different product on recovery.
+  const ranking = [{ productId: 'mouse', quantity: 10 }]
+  const updated = [{ productId: 'keyboard', quantity: 7 }]
+  const get = vi.spyOn(SalesApi.prototype, 'getBestSellers')
+    .mockResolvedValueOnce(ranking)
+    .mockRejectedValueOnce(Error('Unavailable'))
+    .mockResolvedValue(updated)
+
+  // Observe the successful request and the first failed poll.
+  const { result } = observe(useBestSellers)
+  await advance(990)
+  expect(get).toHaveBeenCalledTimes(1)
+  await advance(20)
+
+  // The previous ranking survives the error and the next poll clears it.
+  expect(result.current.bestSellers).toEqual(ranking)
+  expect(result.current.isGetBestSellersError).toBe(true)
+  await advance(1000)
+  expect(result.current.bestSellers).toEqual(updated)
+  expect(result.current.isGetBestSellersError).toBe(false)
+})
+
+it('discards a pending response from the previous simulation', async () => {
+  // The old request ignores cancellation.
+  const late = Promise.withResolvers<BestSeller[]>()
+  const get = vi.spyOn(SalesApi.prototype, 'getBestSellers')
+    .mockReturnValueOnce(late.promise)
+    .mockResolvedValue([])
+  const { result, rerender } = observe(useBestSellers)
+
+  // Restart and let the first request finish last.
+  rerender('two')
+  await advance(10)
+  late.resolve([{ productId: 'mouse', quantity: 10 }])
+  await advance(10)
+
+  // Only the new, empty ranking is visible.
+  expect(get).toHaveBeenLastCalledWith({ simulationId: 'two' }, expect.anything())
+  expect(result.current.bestSellers).toEqual([])
 })

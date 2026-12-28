@@ -1,5 +1,1 @@
 scalar DateTime
-
-type Query {
-  health: String!
-}

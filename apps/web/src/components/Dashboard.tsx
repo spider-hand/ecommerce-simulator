@@ -1,4 +1,4 @@
-import { CumulativeSales } from './CumulativeSales'
+import { RevenueOverTime } from './RevenueOverTime'
 import { Header } from './Header'
 import { BestSellers } from './BestSellers'
 import { OrderList } from './OrderList'
@@ -34,7 +34,7 @@ export function Dashboard({ simulation, onRestart, restarting, restartFailed }: 
 
         <OrderList orders={simulation.orders} inventory={simulation.inventory} />
         <BestSellers simulationId={simulation.id} inventory={simulation.inventory} />
-        <CumulativeSales simulationId={simulation.id} />
+        <RevenueOverTime simulationId={simulation.id} />
       </div>
     </>
   )

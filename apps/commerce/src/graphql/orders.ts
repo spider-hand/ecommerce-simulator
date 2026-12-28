@@ -1,6 +1,5 @@
 import DataLoader from 'dataloader'
 import { GraphQLError } from 'graphql'
-import { PurchaseError, type OrderRequest } from '../domain/orders.ts'
 import type { OrderService } from '../service/orders.ts'
 import type { Simulation } from '../service/simulations.ts'
 
@@ -36,16 +35,6 @@ export function orderResolvers(orders: OrderService) {
 
         return orders.list(run.id, limit ?? undefined)
       },
-
-      async order(run: Simulation, { id }: { id: string }) {
-        const order = await orders.find(run.id, id)
-
-        if (!order) {
-          throw new GraphQLError('Order not found', { extensions: { code: 'ORDER_NOT_FOUND' } })
-        }
-
-        return order
-      },
     },
 
     Order: {
@@ -55,18 +44,6 @@ export function orderResolvers(orders: OrderService) {
 
       items(order: { id: string }, _: unknown, { loaders }: OrderContext) {
         return loaders.items.load(order.id)
-      },
-    },
-
-    Mutation: {
-      async purchase(_: unknown, { input }: { input: OrderRequest }) {
-        try {
-          return await orders.purchase(input)
-        } catch (error) {
-          if (!(error instanceof PurchaseError)) throw error
-
-          throw new GraphQLError(error.message, { extensions: { code: error.code } })
-        }
       },
     },
   }

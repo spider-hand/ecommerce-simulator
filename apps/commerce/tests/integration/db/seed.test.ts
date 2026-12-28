@@ -3,6 +3,7 @@ import test from 'node:test'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { seedCustomers, seedProducts } from '../../../src/db/catalog.ts'
 import { customers, products } from '../../../src/db/schema.ts'
+import { customerIds } from '../../../src/repository/customers.ts'
 import { startPostgres } from '../postgres.ts'
 
 test('migrate and seed an empty Commerce database', async t => {
@@ -26,6 +27,9 @@ test('migrate and seed an empty Commerce database', async t => {
   const initial = await snapshot()
   assert.deepEqual(initial.products, seedProducts.toSorted((a, b) => a.id.localeCompare(b.id)))
   assert.deepEqual(initial.customers, seedCustomers.toSorted((a, b) => a.id.localeCompare(b.id)))
+
+  // Automatic purchases use every seeded customer in stable ID order.
+  assert.deepEqual(await customerIds(db), initial.customers.map(customer => customer.id))
 
   await t.test('repeating the seed preserves all rows', async () => {
     // Start with the populated database.

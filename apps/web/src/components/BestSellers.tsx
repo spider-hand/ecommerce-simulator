@@ -1,5 +1,5 @@
 import type { DashboardSnapshotFragment } from '../api-client/commerce/graphql/operations.generated'
-import { useBestSellers } from '../hooks/useBestSellers'
+import { useBestSellers } from '../hooks/useSales'
 import { ProductCard } from './ProductCard'
 
 type Props = {

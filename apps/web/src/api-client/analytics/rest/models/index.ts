@@ -20,6 +20,25 @@ export interface BestSeller {
     quantity: number;
 }
 /**
+ * Revenue for one stored second.
+ * @export
+ * @interface RevenuePoint
+ */
+export interface RevenuePoint {
+    /**
+     * Exclusive end of the one-second window in UTC.
+     * @type {string}
+     * @memberof RevenuePoint
+     */
+    windowEnd: string;
+    /**
+     * Revenue from orders confirmed in this second.
+     * @type {number}
+     * @memberof RevenuePoint
+     */
+    revenueCents: number;
+}
+/**
  * A failed request for history or rankings.
  * @export
  * @interface SalesError
@@ -39,45 +58,9 @@ export interface SalesError {
  */
 export const SalesErrorErrorEnum = {
     InvalidSimulationId: 'invalid_simulation_id',
+    InvalidLimit: 'invalid_limit',
     SalesUnavailable: 'sales_unavailable',
     BestSellersUnavailable: 'best_sellers_unavailable'
 } as const;
 export type SalesErrorErrorEnum = typeof SalesErrorErrorEnum[keyof typeof SalesErrorErrorEnum];
 
-/**
- * One stored second and running totals through that second.
- * @export
- * @interface SalesPoint
- */
-export interface SalesPoint {
-    /**
-     * Exclusive end of the one-second window in UTC.
-     * @type {string}
-     * @memberof SalesPoint
-     */
-    windowEnd: string;
-    /**
-     * Revenue from orders confirmed in this second.
-     * @type {number}
-     * @memberof SalesPoint
-     */
-    revenueCents: number;
-    /**
-     * Orders confirmed in this second.
-     * @type {number}
-     * @memberof SalesPoint
-     */
-    orderCount: number;
-    /**
-     * Revenue in cents since the simulation began through this second.
-     * @type {number}
-     * @memberof SalesPoint
-     */
-    cumulativeRevenueCents: number;
-    /**
-     * Orders confirmed since the simulation began through this second.
-     * @type {number}
-     * @memberof SalesPoint
-     */
-    cumulativeOrderCount: number;
-}

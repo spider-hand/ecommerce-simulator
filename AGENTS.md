@@ -6,6 +6,12 @@
 
 - Always leave one blank line between logical blocks of code for better readability.
 
+## Web components and query hooks
+
+- Keep one React component per file and give each component its own unit test file.
+- Group query hooks for endpoints that manage the same resource in one module. Export each hook by name so callers can subscribe independently. For example, `useSales.ts` exports `useRevenueBySecond` and `useBestSellers`.
+- Name returned data, actions, and status flags after the resource or operation they describe. For example, return `revenuePoints` and `isGetRevenueError` from `useRevenueBySecond`, and `bestSellers` and `isGetBestSellersError` from `useBestSellers`.
+
 ## Documentation
 
 - Keep `README.md` focused on the architecture, tech stack, and one workflow for setting up, running, using, and stopping the simulator. Keep implementation status in `PLAN.md`.

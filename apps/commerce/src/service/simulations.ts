@@ -9,7 +9,6 @@ export function intakeStatus(run: Simulation) {
 export function simulationService(repository: SimulationRepository) {
   return {
     current: repository.current,
-    find: repository.find,
     inventory: repository.inventory,
 
     async start() {
@@ -22,11 +21,6 @@ export function simulationService(repository: SimulationRepository) {
     },
 
     restart: repository.restart,
-
-    async close(id: string) {
-      // A retry returns the first closing time. Only an unknown ID stays missing.
-      return await repository.closeOpen(id) ?? repository.find(id)
-    },
   }
 }
 

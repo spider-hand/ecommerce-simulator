@@ -64,6 +64,6 @@ test('best sellers reflect only the latest window of each simulation', async t =
 
   assert.deepEqual(await get(id), [])
 
-  const history = await app.inject({ method: 'GET', url: `/simulations/${id}/sales` })
-  assert.equal(history.json()[0].cumulativeRevenueCents, 500)
+  const history = await app.inject({ method: 'GET', url: `/simulations/${id}/revenue-by-second?limit=60` })
+  assert.equal(history.json()[0].revenueCents, 500)
 })

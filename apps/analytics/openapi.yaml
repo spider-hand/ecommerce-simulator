@@ -1,17 +1,24 @@
 openapi: 3.0.3
 info:
   title: Analytics
-  version: 2.0.0
+  version: 3.0.0
 servers:
   - url: http://localhost:4001
 paths:
-  /simulations/{simulationId}/sales:
+  /simulations/{simulationId}/revenue-by-second:
     get:
-      operationId: getSales
+      operationId: getRevenueBySecond
       tags: [Sales]
-      summary: Read per-second and cumulative sales in chronological order
+      summary: Read the latest stored seconds of revenue in chronological order
       parameters:
         - $ref: '#/components/parameters/SimulationId'
+        - name: limit
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 60
       responses:
         '200':
           description: Stored seconds only. Empty before the first result.
@@ -20,9 +27,13 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/SalesPoint'
+                  $ref: '#/components/schemas/RevenuePoint'
         '400':
-          $ref: '#/components/responses/InvalidSimulationId'
+          description: Invalid simulation ID or limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesError'
         '503':
           $ref: '#/components/responses/Unavailable'
   /simulations/{simulationId}/best-sellers:
@@ -68,10 +79,10 @@ components:
           schema:
             $ref: '#/components/schemas/SalesError'
   schemas:
-    SalesPoint:
-      description: One stored second and running totals through that second.
+    RevenuePoint:
+      description: Revenue for one stored second.
       type: object
-      required: [windowEnd, revenueCents, orderCount, cumulativeRevenueCents, cumulativeOrderCount]
+      required: [windowEnd, revenueCents]
       properties:
         windowEnd:
           description: Exclusive end of the one-second window in UTC.
@@ -79,18 +90,6 @@ components:
           format: date-time
         revenueCents:
           description: Revenue from orders confirmed in this second.
-          type: integer
-          minimum: 0
-        orderCount:
-          description: Orders confirmed in this second.
-          type: integer
-          minimum: 0
-        cumulativeRevenueCents:
-          description: Revenue in cents since the simulation began through this second.
-          type: integer
-          minimum: 0
-        cumulativeOrderCount:
-          description: Orders confirmed since the simulation began through this second.
           type: integer
           minimum: 0
     BestSeller:
@@ -113,4 +112,4 @@ components:
         error:
           description: Reason the request failed.
           type: string
-          enum: [invalid_simulation_id, sales_unavailable, best_sellers_unavailable]
+          enum: [invalid_simulation_id, invalid_limit, sales_unavailable, best_sellers_unavailable]
