@@ -20,6 +20,29 @@ export interface BestSeller {
     quantity: number;
 }
 /**
+ * Best sellers could not be read.
+ * @export
+ * @interface BestSellersUnavailable
+ */
+export interface BestSellersUnavailable {
+    /**
+     * Reason the request failed.
+     * @type {string}
+     * @memberof BestSellersUnavailable
+     */
+    error: BestSellersUnavailableErrorEnum;
+}
+
+
+/**
+ * @export
+ */
+export const BestSellersUnavailableErrorEnum = {
+    BestSellersUnavailable: 'best_sellers_unavailable'
+} as const;
+export type BestSellersUnavailableErrorEnum = typeof BestSellersUnavailableErrorEnum[keyof typeof BestSellersUnavailableErrorEnum];
+
+/**
  * Revenue for one stored second.
  * @export
  * @interface RevenuePoint
@@ -39,28 +62,25 @@ export interface RevenuePoint {
     revenueCents: number;
 }
 /**
- * A failed request for history or rankings.
+ * Revenue history could not be read.
  * @export
- * @interface SalesError
+ * @interface RevenueUnavailable
  */
-export interface SalesError {
+export interface RevenueUnavailable {
     /**
      * Reason the request failed.
      * @type {string}
-     * @memberof SalesError
+     * @memberof RevenueUnavailable
      */
-    error: SalesErrorErrorEnum;
+    error: RevenueUnavailableErrorEnum;
 }
 
 
 /**
  * @export
  */
-export const SalesErrorErrorEnum = {
-    InvalidSimulationId: 'invalid_simulation_id',
-    InvalidLimit: 'invalid_limit',
-    SalesUnavailable: 'sales_unavailable',
-    BestSellersUnavailable: 'best_sellers_unavailable'
+export const RevenueUnavailableErrorEnum = {
+    SalesUnavailable: 'sales_unavailable'
 } as const;
-export type SalesErrorErrorEnum = typeof SalesErrorErrorEnum[keyof typeof SalesErrorErrorEnum];
+export type RevenueUnavailableErrorEnum = typeof RevenueUnavailableErrorEnum[keyof typeof RevenueUnavailableErrorEnum];
 

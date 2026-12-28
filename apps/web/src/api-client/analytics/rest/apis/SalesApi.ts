@@ -16,8 +16,9 @@
 import * as runtime from '../runtime.ts';
 import type {
   BestSeller,
+  BestSellersUnavailable,
   RevenuePoint,
-  SalesError,
+  RevenueUnavailable,
 } from '../models/index.ts';
 
 export interface GetBestSellersRequest {
@@ -25,8 +26,8 @@ export interface GetBestSellersRequest {
 }
 
 export interface GetRevenueBySecondRequest {
-    simulationId: string;
     limit: number;
+    simulationId: string;
 }
 
 /**
@@ -75,17 +76,17 @@ export class SalesApi extends runtime.BaseAPI {
      * Read the latest stored seconds of revenue in chronological order
      */
     async getRevenueBySecondRaw(requestParameters: GetRevenueBySecondRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<RevenuePoint>>> {
-        if (requestParameters['simulationId'] == null) {
-            throw new runtime.RequiredError(
-                'simulationId',
-                'Required parameter "simulationId" was null or undefined when calling getRevenueBySecond().'
-            );
-        }
-
         if (requestParameters['limit'] == null) {
             throw new runtime.RequiredError(
                 'limit',
                 'Required parameter "limit" was null or undefined when calling getRevenueBySecond().'
+            );
+        }
+
+        if (requestParameters['simulationId'] == null) {
+            throw new runtime.RequiredError(
+                'simulationId',
+                'Required parameter "simulationId" was null or undefined when calling getRevenueBySecond().'
             );
         }
 

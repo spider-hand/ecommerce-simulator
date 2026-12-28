@@ -15,7 +15,7 @@ function setup(t: TestContext, repository: ReturnType<typeof productSalesReposit
 }
 
 test('best-sellers rejects invalid IDs before querying the repository', async t => {
-  // Track any unexpected reads.
+  // Use real Fastify validation and mock only the repository read.
   const bestSellers = t.mock.fn(async () => [])
   const get = setup(t, { bestSellers })
 
@@ -23,8 +23,13 @@ test('best-sellers rejects invalid IDs before querying the repository', async t 
   const response = await get('invalid')
 
   // Reject the request without querying the database.
+  const error = response.json()
+
   assert.equal(response.statusCode, 400)
-  assert.deepEqual(response.json(), { error: 'invalid_simulation_id' })
+  assert.equal(error.statusCode, 400)
+  assert.equal(error.code, 'FST_ERR_VALIDATION')
+  assert.equal(error.error, 'Bad Request')
+  assert.match(error.message, /simulationId/)
   assert.equal(bestSellers.mock.callCount(), 0)
 })
 
