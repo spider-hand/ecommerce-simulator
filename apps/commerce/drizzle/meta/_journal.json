@@ -5,29 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1798278061109,
-      "tag": "0000_wooden_wolf_cub",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1798279988795,
-      "tag": "0001_simulations",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1798286912494,
-      "tag": "0002_orders",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1798361237703,
-      "tag": "0003_outbox",
+      "when": 1798446430986,
+      "tag": "0000_initial",
       "breakpoints": true
     }
   ]

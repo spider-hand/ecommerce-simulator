@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 
 export const products = pgTable('products', {
   id: text().primaryKey(),
@@ -44,6 +44,8 @@ export const orders = pgTable('orders', {
   totalCents: integer('total_cents').notNull(),
 }, table => [
   uniqueIndex('orders_simulation_request').on(table.simulationId, table.requestKey),
+  index('orders_simulation_confirmed_at_idx')
+    .on(table.simulationId, table.confirmedAt.desc().nullsFirst(), table.id.desc().nullsFirst()),
   check('positive_order_total', sql`${table.totalCents} > 0`),
 ])
 
@@ -63,4 +65,6 @@ export const outbox = pgTable('outbox', {
   payload: jsonb().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   publishedAt: timestamp('published_at', { withTimezone: true }),
-})
+}, table => [
+  index('outbox_pending_idx').on(table.createdAt, table.orderId).where(sql`${table.publishedAt} IS NULL`),
+])

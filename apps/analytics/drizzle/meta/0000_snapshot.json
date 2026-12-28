@@ -1,9 +1,40 @@
 {
-  "id": "48773580-7005-46d1-bd22-11c34ab6bbb3",
+  "id": "bbae9384-2d85-4cb1-bf0f-b4c265458cf7",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.product_sales": {
+      "name": "product_sales",
+      "schema": "",
+      "columns": {
+        "simulation_id": {
+          "name": "simulation_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "window_end": {
+          "name": "window_end",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ranking": {
+          "name": "ranking",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.sales": {
       "name": "sales",
       "schema": "",
@@ -11,7 +42,7 @@
         "simulation_id": {
           "name": "simulation_id",
           "type": "uuid",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "order_count": {
@@ -22,12 +53,12 @@
         },
         "revenue_cents": {
           "name": "revenue_cents",
-          "type": "integer",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true
         },
-        "updated_at": {
-          "name": "updated_at",
+        "window_end": {
+          "name": "window_end",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
@@ -35,7 +66,15 @@
       },
       "indexes": {},
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "sales_simulation_id_window_end_pk": {
+          "name": "sales_simulation_id_window_end_pk",
+          "columns": [
+            "simulation_id",
+            "window_end"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
