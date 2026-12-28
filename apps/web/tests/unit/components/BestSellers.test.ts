@@ -8,7 +8,7 @@ import type { BestSeller } from '../../../src/api-client/analytics/rest'
 vi.mock('../../../src/components/ProductCard', () => ({ ProductCard: vi.fn(() => null) }))
 
 const ranking = vi.hoisted(() => vi.fn())
-vi.mock('../../../src/hooks/useSales', () => ({ useBestSellers: ranking }))
+vi.mock('../../../src/hooks/useBestSellers', () => ({ useBestSellers: ranking }))
 
 const inventory = ['Keyboard', 'Mouse', 'Monitor'].map(name => ({
   product: { id: name.toLowerCase(), name, iconPath: '/' + name + '.webp', unitPriceCents: 2900, initialQuantity: 200 },
