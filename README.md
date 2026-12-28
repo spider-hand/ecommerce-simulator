@@ -2,12 +2,14 @@
 
 A store simulator for tracking orders, inventory, and sales in real time.
 
+![demo](assets/demo.gif)
+
 ## Architecture
 
 ```mermaid
 flowchart TD
-    Web["React"] -->|GraphQL| Commerce
-    Web -->|REST| Analytics
+    Web["Client"] --> Commerce["Commerce Service"]
+    Web --> Analytics["Analytics Service"]
     Commerce --> CDB[("Commerce DB")]
     Analytics --> ADB[("Analytics DB")]
     CDB --> Relay["Outbox relay"]
@@ -22,7 +24,7 @@ flowchart TD
 sequenceDiagram
     participant Kafka
     participant Flink
-    participant Analytics
+    participant Analytics as Analytics Service
     participant Dashboard
 
     Kafka->>Flink: Order at 12:00:00
@@ -39,12 +41,10 @@ sequenceDiagram
 
 ## Tech Stack
 
-| Component | Technology |
-| --- | --- |
-| Frontend | React |
-| Backend | Fastify |
-| Database | PostgreSQL |
-| Stream Processing | Apache Kafka, Apache Flink |
+- Frontend: React
+- Backend: Fastify
+- DB: PostgreSQL
+- Streaming: Kafka, Flink 
 
 ## Getting Started
 
