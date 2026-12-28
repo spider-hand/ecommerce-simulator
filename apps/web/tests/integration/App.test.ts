@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SalesApi } from '../../src/api-client/analytics/rest'
 import { App } from '../../src/App'
 import { client } from '../../src/api-client/commerce/graphql'
@@ -16,6 +16,11 @@ async function getSimulation(id: string) {
 
   return result.simulation
 }
+
+beforeEach(() => {
+  // This suite runs Commerce in isolation from Analytics.
+  vi.spyOn(SalesApi.prototype, 'getBestSellers').mockResolvedValue([])
+})
 
 afterEach(() => {
   cleanup()
@@ -76,9 +81,13 @@ it('restarts a running store and keeps the previous history separate', async () 
 
   sales.mockImplementation(async ({ simulationId }) => simulationId === id ? [point] : [])
 
+  vi.mocked(SalesApi.prototype.getBestSellers).mockImplementation(async ({ simulationId }) =>
+    simulationId === id ? [{ productId: 'mouse', quantity: 12 }] : [])
+
   const summary = within(screen.getByRole('region', { name: 'Cumulative sales' }))
   await summary.findByText('$88.00', {}, { timeout: 4000 })
   expect(summary.queryByRole('alert')).toBeNull()
+  await within(screen.getByRole('region', { name: 'Best sellers' })).findByText('Mouse', {}, { timeout: 4000 })
 
   // Restart without stopping Commerce.
   fireEvent.click(screen.getByRole('button', { name: 'Restart' }))
@@ -90,6 +99,7 @@ it('restarts a running store and keeps the previous history separate', async () 
   expect(sales).toHaveBeenCalledWith({ simulationId: nextId }, expect.anything())
   expect(screen.getByText('Waiting for sales data')).toBeTruthy()
   expect(screen.queryByText('$88.00')).toBeNull()
+  expect(screen.getByText('Waiting for ranking data')).toBeTruthy()
   expect(within(screen.getByRole('region', { name: 'Live orders' })).getAllByRole('listitem')).toHaveLength(1)
 
   for (const { product } of inventory) {

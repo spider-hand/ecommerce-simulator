@@ -1,5 +1,6 @@
 import { CumulativeSales } from './CumulativeSales'
 import { Header } from './Header'
+import { BestSellers } from './BestSellers'
 import { OrderList } from './OrderList'
 import type { DashboardSnapshotFragment } from '../api-client/commerce/graphql/operations.generated'
 import { Inventory } from './Inventory'
@@ -32,6 +33,7 @@ export function Dashboard({ simulation, onRestart, restarting, restartFailed }: 
         </section>
 
         <OrderList orders={simulation.orders} inventory={simulation.inventory} />
+        <BestSellers simulationId={simulation.id} inventory={simulation.inventory} />
         <CumulativeSales simulationId={simulation.id} />
       </div>
     </>

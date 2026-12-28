@@ -111,7 +111,7 @@ main:has(.dashboard) header {
 
 .dashboard {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
   margin: 24px 0;
   font-variant-numeric: tabular-nums;
@@ -122,9 +122,10 @@ main:has(.dashboard) header {
   letter-spacing: 0;
 }
 
-.inventory ul {
+.inventory ul { gap: 8px; }
+
+.inventory ul, .ranking ol {
   display: grid;
-  gap: 8px;
   margin: 16px 0 0;
   padding: 0;
   list-style: none;
@@ -138,13 +139,9 @@ main:has(.dashboard) header {
   padding: 10px 16px;
   border-radius: 16px;
   font-size: .875rem;
-  background: var(--lavender);
 }
 
-.inventory li:nth-child(2) { background: var(--peach); }
-.inventory li:nth-child(3) { background: var(--mint); }
-.inventory li:nth-child(4) { background: var(--ochre); }
-.inventory li:nth-child(5) { background: var(--pink); }
+.inventory li, .ranking-card { background: var(--lavender); }
 
 .inventory img {
   grid-row: span 3;
@@ -240,6 +237,42 @@ meter::-moz-meter-bar { background: var(--teal); }
 
 .order-items img { object-fit: contain; }
 
+.ranking ol {
+  --ranking-gap: 8px;
+  gap: var(--ranking-gap);
+  grid-auto-rows: 1fr;
+  isolation: isolate;
+}
+
+.ranking li {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.ranking li > span { align-self: center; }
+
+.ranking-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 76px;
+  padding: 0 14px 0 9px;
+  border-radius: 14px;
+  font-size: .875rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.ranking img { object-fit: contain; }
+
+.ranking strong {
+  margin-left: auto;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
 .sales {
   grid-column: 1 / -1;
   flex-direction: row;
@@ -282,10 +315,11 @@ meter::-moz-meter-bar { background: var(--teal); }
   }
 
   .inventory li { padding-block: 6px; }
+  .ranking-card { min-height: 68px; }
   .sales { padding-block: 8px; }
 }
 
-@media (width < 900px) {
+@media (width < 1220px) {
   .dashboard .panel { padding: 16px; }
 
   .inventory li {
@@ -294,14 +328,19 @@ meter::-moz-meter-bar { background: var(--teal); }
     padding-inline: 10px;
   }
 
-  .inventory img { width: 40px; height: 40px; }
+  .inventory img, .ranking img { width: 40px; height: 40px; }
+  .inventory h3 { overflow-wrap: anywhere; }
+}
+
+@media (width < 1060px) {
+  .dashboard { grid-template-columns: minmax(0, 1fr); }
+  .orders { flex: auto; height: 320px; }
+  .ranking-card { min-height: 62px; }
 }
 
 @media (width < 768px) {
   .intro { flex-direction: column-reverse; padding: 32px; }
   .intro img { width: 60%; }
-  .dashboard { grid-template-columns: 1fr; }
-  .orders { flex: auto; height: 320px; }
 }
 
 .simulation-status {

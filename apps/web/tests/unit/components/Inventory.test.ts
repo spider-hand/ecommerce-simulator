@@ -14,6 +14,7 @@ it.each([200, 75, 0])('shows the product and %i units against the initial stock'
 
   // Check the visible details and accessible stock meter.
   const card = screen.getByRole('listitem')
+  expect(card.style.backgroundColor).toBe('var(--ochre)')
   expect(card.querySelector('img')?.getAttribute('src')).toBe(product.iconPath)
   expect(screen.getByRole('heading').textContent).toBe('Mouse')
   expect(card.textContent).toContain('$29.95')
