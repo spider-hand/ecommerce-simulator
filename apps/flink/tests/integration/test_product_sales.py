@@ -1,11 +1,10 @@
 import json
-from unittest.mock import Mock
 
 from pyflink.common import Types
 from pyflink.datastream import StreamExecutionEnvironment
 
 from product_sales import product_sales
-from stream import OrderClock, assign_order_time, confirmed_orders
+from stream import assign_order_time, confirmed_orders
 
 
 def test_sliding_windows_count_units_by_product_and_simulation(order):
@@ -49,47 +48,26 @@ def test_sliding_windows_count_units_by_product_and_simulation(order):
     assert windows[other["simulationId"], 15000] == {"usb-hub": 2, "cable": 1}
 
 
-def test_ranking_clears_after_the_last_sale_and_resumes(order):
-    # Drive Flink's clock callbacks explicitly so the test never sleeps.
-    clock = OrderClock()
-    ctx = Mock()
-    ctx.get_current_key.return_value = order["simulationId"]
-    timer = ctx.timer_service.return_value
-    clock.first_tick_after_order = Mock()
-
-    # A sale at 5.2 seconds is followed by silence through the correction period.
-    timer.current_processing_time.return_value = 5200
+def test_ranking_skips_empty_windows_and_resumes_with_new_sales(order):
+    # Leave a gap longer than the ten-second window between two products.
     first = order | {"confirmedAt": "1970-01-01T00:00:05.200Z"}
-    events = list(clock.process_element(first, ctx))
-    clock.first_tick_after_order.update.assert_called_once_with(6000)
-    clock.first_tick_after_order.value.return_value = 6000
-
-    for timestamp in range(6000, 21000, 1000):
-        timer.register_processing_time_timer.assert_called_once_with(timestamp)
-        timer.register_processing_time_timer.reset_mock()
-        events.extend(clock.on_timer(timestamp, ctx))
-
-    # Stop ticking after the empty window closes. A later order restarts the clock.
-    timer.register_processing_time_timer.assert_not_called()
-    clock.first_tick_after_order.clear.assert_called_once()
-    timer.current_processing_time.return_value = 30200
     later = order | {
         "orderId": "a1b2c3d4-5678-4abc-8def-123456789013",
         "confirmedAt": "1970-01-01T00:00:30.200Z",
+        "items": [{"productId": "cable", "quantity": 1, "unitPriceCents": 500}],
+        "totalCents": 500,
     }
-    events.extend(clock.process_element(later, ctx))
-    timer.register_processing_time_timer.assert_called_once_with(31000)
 
-    # Feed the orders and ticks through the real timestamp and ranking operators.
+    # Run both orders through the same stream as the live job.
     env = StreamExecutionEnvironment.get_execution_environment()
     env.set_parallelism(1)
-    timed = assign_order_time(env.from_collection(events))
-    results = product_sales(timed)
+    messages = env.from_collection([json.dumps(first), json.dumps(later)], type_info=Types.STRING())
+    results = product_sales(assign_order_time(confirmed_orders(messages)))
 
     with results.execute_and_collect() as rows:
         rankings = {end: json.loads(counts) for _, end, counts in rows}
 
-    # [5, 15) includes the order, [6, 16) is empty and the next sale starts fresh.
+    # No empty result replaces the old ranking before the new sale appears.
     assert rankings[15000] == {"usb-hub": 2}
-    assert rankings[16000] == {}
-    assert rankings[31000] == {"usb-hub": 2}
+    assert not any(15000 < end < 31000 for end in rankings)
+    assert rankings[31000] == {"cable": 1}

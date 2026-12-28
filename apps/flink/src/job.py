@@ -5,7 +5,7 @@ from pyflink.datastream.connectors.kafka import KafkaOffsetsInitializer, KafkaSo
 
 from product_sales import product_sales, product_sales_sink
 from sales import sales_history, sales_sink
-from stream import confirmed_orders, orders_with_clock
+from stream import assign_order_time, confirmed_orders
 
 
 JOB_NAME = "confirmed-orders"
@@ -25,13 +25,10 @@ def main():
     )
 
     messages = env.from_source(source, WatermarkStrategy.no_watermarks(), "order-created")
-    events = orders_with_clock(confirmed_orders(messages))
+    orders = assign_order_time(confirmed_orders(messages))
 
-    # Only real orders should increase the order count.
-    orders = events.filter(lambda event: "orderId" in event)
     sales_history(orders).add_sink(sales_sink())
-
-    product_sales(events).add_sink(product_sales_sink())
+    product_sales(orders).add_sink(product_sales_sink())
 
     env.execute(JOB_NAME)
 
