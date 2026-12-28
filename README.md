@@ -55,3 +55,9 @@ Requires Make and [Docker](https://docs.docker.com/get-docker/) with Compose v2.
 3. Run `make down` to stop the simulator and **delete all demo data**.
 
 To change ports, copy [.env.example](.env.example) to `.env` and edit the port values before startup.
+
+## License
+
+[MIT](LICENSE)
+
+Copyright (c) 2026-present, Akinori Hoshina
