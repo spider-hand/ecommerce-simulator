@@ -26,6 +26,8 @@ async function execute(
   }
 
   const schema = commerceSchema({
+    current: async () => undefined,
+    restart: async () => undefined,
     start: async () => run,
     close: async () => undefined,
     find: async () => undefined,
@@ -265,4 +267,32 @@ test('Order batches related fields and matches unordered rows to their parents',
     { customerName: 'Bo', items: [{ productId: 'product-b' }] },
     { customerName: 'Ari', items: [{ productId: 'product-c' }] },
   ])
+})
+
+test('currentSimulation is nullable and never starts a run', async () => {
+  // Keep Start unavailable so a read cannot create a new simulation.
+  const start = async () => assert.fail('unexpected start')
+  const query = '{ currentSimulation { id } }'
+
+  // Query before and after an active run exists.
+  const empty = await execute(query, { start })
+  const active = await execute(query, { start, current: async () => run })
+
+  // Only the existing run is returned.
+  assert.equal(empty.data.currentSimulation, null)
+  assert.deepEqual(active.data.currentSimulation, { id: run.id })
+})
+
+test('restart targets the requested run and rejects a stale ID', async () => {
+  // Only the first request can replace the active run.
+  const restart = async (id: string) => id === 'previous' ? run : undefined
+  const request = (id: string) => execute(`mutation { restartSimulation(simulationId: "${id}") { id } }`, { restart })
+
+  // Send a valid ID and an outdated ID.
+  const result = await request('previous')
+  const stale = await request('stale')
+
+  // The stale request must not fall back to Start.
+  assert.deepEqual(result.data.restartSimulation, { id: run.id })
+  assert.equal(stale.errors[0].extensions.code, 'SIMULATION_NOT_FOUND')
 })

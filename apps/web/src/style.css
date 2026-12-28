@@ -191,21 +191,9 @@ meter::-moz-meter-bar { background: var(--teal); }
 .panel-title {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
   min-height: 44px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--hairline);
-}
-
-.panel-title span {
-  font-size: .8125rem;
-  font-weight: 500;
-  line-height: 1.4;
-  padding: 4px 12px;
-  border-radius: 9999px;
-  background: var(--surface-card);
 }
 
 .empty {

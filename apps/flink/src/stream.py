@@ -57,6 +57,10 @@ class OrderClock(KeyedProcessFunction):
     def on_timer(self, timestamp, ctx):
         first_tick_after_order = self.first_tick_after_order.value()
 
+        # A queued timer can arrive after this simulation's last tick cleared its state.
+        if first_tick_after_order is None:
+            return
+
         # Flink skips windows with no input. Send an empty list once after
         # the last order so the ranking can clear when that sale expires.
         if timestamp == first_tick_after_order:

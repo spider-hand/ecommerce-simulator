@@ -2,13 +2,20 @@ import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import * as api from '../../src/api-client/commerce/graphql/simulation'
 import { SalesApi } from '../../src/api-client/analytics/rest'
-import * as autoPurchase from '../../src/hooks/useAutoPurchase'
-import { closeSimulation, getSimulation } from '../../src/api-client/commerce/graphql/simulation'
 import { App } from '../../src/App'
 import { client } from '../../src/api-client/commerce/graphql'
-import type { OrderSummaryFragment } from '../../src/api-client/commerce/graphql/operations.generated'
+import type { DashboardSnapshotFragment } from '../../src/api-client/commerce/graphql/operations.generated'
+import { closeSimulation, purchase } from './helpers/commerce'
+
+async function getSimulation(id: string) {
+  const result = await client.request<{ simulation: { intakeStatus: string; orders: { id: string }[] } }>(
+    'query Run($id: ID!) { simulation(id: $id) { intakeStatus orders(limit: 1) { id } } }',
+    { id },
+  )
+
+  return result.simulation
+}
 
 afterEach(() => {
   cleanup()
@@ -18,23 +25,19 @@ afterEach(() => {
 it('updates inventory and shows purchases newest first', async () => {
   // Keep the three manual orders isolated from automatic purchases.
   vi.spyOn(SalesApi.prototype, 'getSales').mockResolvedValue([])
-  vi.spyOn(autoPurchase, 'useAutoPurchase').mockReturnValue({ phase: 'Running', error: '' })
   const cache = new QueryClient()
   render(createElement(QueryClientProvider, { client: cache }, createElement(App)))
-  fireEvent.click(screen.getByText('Start'))
+  fireEvent.click(await screen.findByText('Start'))
   const orders = within(await screen.findByRole('region', { name: 'Live orders' }))
-  const simulationId = cache.getQueryCache().find({ queryKey: ['simulation'], exact: false })!.queryKey[1] as string
+  const simulationId = cache.getQueryData<{ id: string }>(['currentSimulation'])!.id
 
   async function buy(customerId: string, productId: string, quantity: number) {
     const input = { simulationId, customerId, requestKey: customerId, items: [{ productId, quantity }] }
-    const { purchase } = await client.request<{ purchase: OrderSummaryFragment }>(
-      'mutation Buy($input: PurchaseInput!) { purchase(input: $input) { id customerName totalCents confirmedAt } }',
-      { input },
-    )
+    const order = await purchase(input)
 
-    await orders.findByText(purchase.customerName, {}, { timeout: 4000 })
+    await orders.findByText(order.customerName, {}, { timeout: 4000 })
 
-    return purchase
+    return order
   }
 
   // Submit three purchases across polling intervals.
@@ -51,42 +54,17 @@ it('updates inventory and shows purchases newest first', async () => {
   await closeSimulation(simulationId)
 }, 20000)
 
-it('closes after sellout and restarts with fresh inventory and orders', async () => {
-  // Use the real browser client, Commerce and seeded PostgreSQL inventory.
-  const sales = vi.spyOn(SalesApi.prototype, 'getSales').mockRejectedValue(Error('Analytics unavailable'))
+it('restarts a running store and keeps the previous history separate', async () => {
+  // Use real Commerce and supply analytics only for the original run.
+  const sales = vi.spyOn(SalesApi.prototype, 'getSales').mockResolvedValue([])
   const cache = new QueryClient()
   render(createElement(QueryClientProvider, { client: cache }, createElement(App)))
+  fireEvent.click(await screen.findByText('Start'))
+  await screen.findByText('Restart')
 
-  // Run unattended through the final close response.
-  fireEvent.click(screen.getByText('Start'))
-  await screen.findByText(/Could not update sales/)
-  await screen.findByText('Completed', {}, { timeout: 150000 })
+  const current = () => cache.getQueryData<DashboardSnapshotFragment>(['currentSimulation'])!
+  const { id, inventory } = current()
 
-  // Reconcile every line of every confirmed order with the stock reduction.
-  const id = cache.getQueryCache().find({ queryKey: ['simulation'], exact: false })!.queryKey[1] as string
-  const run = await getSimulation(id, AbortSignal.timeout(5000))
-  expect(run.intakeStatus).toBe('CLOSED')
-
-  type Line = { productId: string; quantity: number }
-  const { simulation } = await client.request<{ simulation: { orders: { items: Line[] }[] } }>(
-    'query Reconcile($id: ID!) { simulation(id: $id) { orders { items { productId quantity } } } }',
-    { id },
-  )
-
-  const sold = new Map<string, number>()
-
-  for (const { items } of simulation.orders) {
-    for (const { productId, quantity } of items) {
-      sold.set(productId, (sold.get(productId) ?? 0) + quantity)
-    }
-  }
-
-  for (const { product, quantity } of run.inventory) {
-    expect(quantity).toBe(0)
-    expect(sold.get(product.id)).toBe(product.initialQuantity - quantity)
-  }
-
-  // Recover Analytics after sellout. The completed run still receives updates.
   const point = {
     windowEnd: '2026-01-01T12:00:00Z',
     revenueCents: 8800,
@@ -101,33 +79,51 @@ it('closes after sellout and restarts with fresh inventory and orders', async ()
   await summary.findByText('$88.00', {}, { timeout: 4000 })
   expect(summary.queryByRole('alert')).toBeNull()
 
-  // Hold the next customer lookup so the initial display cannot race the first purchase.
-  const ready = Promise.withResolvers<void>()
-  const loadCustomers = api.getCustomerIds
-  vi.spyOn(api, 'getCustomerIds').mockImplementationOnce(() => ready.promise.then(loadCustomers))
-
-  // Restart without changing the database or restarting Commerce.
+  // Restart without stopping Commerce.
   fireEvent.click(screen.getByRole('button', { name: 'Restart' }))
-  await screen.findByText('Waiting for the first order')
+  await screen.findByText('Waiting for sales data')
 
-  // Only the new run is active, with every item replenished and no old order rows.
-  const active = cache.getQueryCache().findAll({ queryKey: ['simulation'], type: 'active' })
-  expect(active).toHaveLength(1)
-  const nextId = active[0].queryKey[1] as string
+  // Only the new run is active, with every item restocked and no old sales.
+  const nextId = current().id
   expect(nextId).not.toBe(id)
   expect(sales).toHaveBeenCalledWith({ simulationId: nextId }, expect.anything())
   expect(screen.getByText('Waiting for sales data')).toBeTruthy()
   expect(screen.queryByText('$88.00')).toBeNull()
   expect(within(screen.getByRole('region', { name: 'Live orders' })).getAllByRole('listitem')).toHaveLength(1)
 
-  for (const { product } of run.inventory) {
+  for (const { product } of inventory) {
     const meter = screen.getByRole('meter', { name: product.name + ' stock' })
     expect(meter.getAttribute('value')).toBe(String(product.initialQuantity))
   }
 
-  // Resume automatic purchases and verify that the closed run stays unchanged.
-  ready.resolve()
-  await waitFor(() => expect(screen.queryByText('Waiting for the first order')).toBeNull(), { timeout: 5000 })
-  expect((await getSimulation(nextId, AbortSignal.timeout(5000))).orders.length).toBeGreaterThan(0)
-  expect(await getSimulation(id, AbortSignal.timeout(5000))).toEqual(run)
-}, 180000)
+  expect((await getSimulation(id)).intakeStatus).toBe('CLOSED')
+  await closeSimulation(nextId)
+}, 15000)
+
+it('keeps two dashboards on the same run without generating browser orders', async () => {
+  // Open two independent query caches against Commerce without its background worker.
+  vi.spyOn(SalesApi.prototype, 'getSales').mockResolvedValue([])
+  const first = new QueryClient()
+  const second = new QueryClient()
+  const id = (cache: QueryClient) => cache.getQueryData<{ id: string }>(['currentSimulation'])?.id
+
+  render(createElement(QueryClientProvider, { client: first }, createElement(App)))
+  fireEvent.click(await screen.findByText('Start'))
+  await screen.findByText('Restart')
+
+  // Open the second dashboard and restart from the first.
+  render(createElement(QueryClientProvider, { client: second }, createElement(App)))
+  await waitFor(() => expect(screen.getAllByText('Restart')).toHaveLength(2))
+  const previous = id(first)!
+  expect(id(second)).toBe(previous)
+  fireEvent.click(screen.getAllByText('Restart')[0])
+
+  // Both dashboards follow the replacement, with no client-side orders.
+  await waitFor(() => {
+    expect(id(first)).not.toBe(previous)
+    expect(id(second)).toBe(id(first))
+  }, { timeout: 4000 })
+
+  expect((await getSimulation(previous)).orders).toEqual([])
+  expect((await closeSimulation(id(first)!)).orders).toEqual([])
+})

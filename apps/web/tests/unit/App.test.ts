@@ -1,19 +1,19 @@
 import { createElement } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../../src/App'
 import { Dashboard } from '../../src/components/Dashboard'
-import type { DashboardSnapshotFragment } from '../../src/api-client/commerce/graphql/operations.generated'
-import { startSimulation } from '../../src/api-client/commerce/graphql/simulation'
+import { useSimulation } from '../../src/hooks/useSimulation'
 
-vi.mock('../../src/api-client/commerce/graphql/simulation')
+vi.mock('../../src/hooks/useSimulation')
 vi.mock('../../src/components/Dashboard', () => ({ Dashboard: vi.fn(() => 'Dashboard') }))
 
-const run: DashboardSnapshotFragment = { id: 'one', intakeStatus: 'OPEN', inventory: [], orders: [] }
-
-function openPage(client = new QueryClient()) {
-  return render(createElement(QueryClientProvider, { client }, createElement(App)))
+const idle = {
+  simulation: null,
+  isGetSimulationError: false,
+  updateSimulation: vi.fn(),
+  isUpdatingSimulation: false,
+  isUpdateSimulationError: false,
 }
 
 afterEach(() => {
@@ -21,86 +21,60 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-it('waits for Start and prevents repeated submissions until inventory arrives', async () => {
-  // Keep the first start request pending.
-  const request = Promise.withResolvers<DashboardSnapshotFragment>()
-  vi.mocked(startSimulation).mockReturnValue(request.promise)
-  openPage()
+it('waits for the initial lookup before offering Start', () => {
+  // Commerce has not returned its first snapshot.
+  vi.mocked(useSimulation).mockReturnValue({ ...idle, simulation: undefined })
 
-  // Click Start twice before the response arrives.
-  expect(startSimulation).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByText('Start'))
-  const pending = await screen.findByText('Starting…')
-  fireEvent.click(pending)
-  request.resolve(run)
+  // Open the store while the lookup is pending.
+  render(createElement(App))
 
-  // Only the first click starts a simulation and passes it to Dashboard.
-  await screen.findByText('Dashboard')
-  expect(startSimulation).toHaveBeenCalledTimes(1)
-  expect(vi.mocked(Dashboard).mock.calls.at(-1)?.[0].initial).toEqual(run)
+  // Do not offer Start until the absence of an active run is confirmed.
+  expect(screen.getByRole('status').textContent).toContain('Checking store')
+  expect(screen.queryByText('Start')).toBeNull()
 })
 
-it('lets the user retry after a failed start', async () => {
-  // Make Commerce available on the second attempt.
-  vi.mocked(startSimulation).mockRejectedValueOnce(Error()).mockResolvedValue(run)
-  openPage()
+it('disables Start during submission and lets the user retry after failure', () => {
+  // Start with an idle store.
+  vi.mocked(useSimulation).mockReturnValue(idle)
+  const page = render(createElement(App))
 
-  // Start, follow the recovery instructions and try again.
+  // Try to start twice while the first request is pending.
   fireEvent.click(screen.getByText('Start'))
-  expect((await screen.findByRole('alert')).textContent).toContain('Commerce')
-  fireEvent.click(screen.getByText('Start'))
+  vi.mocked(useSimulation).mockReturnValue({ ...idle, isUpdatingSimulation: true })
+  page.rerender(createElement(App))
+  fireEvent.click(screen.getByText('Starting…'))
 
-  // Success clears the warning.
-  await screen.findByText('Dashboard')
-  expect(screen.queryByRole('alert')).toBeNull()
+  // Only one submission was made. A failure offers a retry.
+  expect(idle.updateSimulation).toHaveBeenCalledExactlyOnceWith(null)
+  vi.mocked(useSimulation).mockReturnValue({ ...idle, isUpdateSimulationError: true })
+  page.rerender(createElement(App))
+  expect(screen.getByRole('alert').textContent).toContain('Commerce')
+  fireEvent.click(screen.getByText('Start'))
+  expect(idle.updateSimulation).toHaveBeenCalledTimes(2)
 })
 
-it('requires Start again on reload and observes the run returned by Commerce', async () => {
-  // Commerce still has the same open run.
-  vi.mocked(startSimulation).mockResolvedValue(run)
-  const page = openPage()
-  fireEvent.click(screen.getByText('Start'))
-  await screen.findByText('Dashboard')
-
-  // Reload and explicitly resume.
-  page.unmount()
-  vi.mocked(Dashboard).mockClear()
-  openPage()
-  expect(Dashboard).not.toHaveBeenCalled()
-  expect(startSimulation).toHaveBeenCalledTimes(1)
-  fireEvent.click(screen.getByText('Start'))
-
-  // The new page observes the resumed simulation.
-  await screen.findByText('Dashboard')
-  expect(vi.mocked(Dashboard).mock.calls.at(-1)?.[0].initial).toEqual(run)
-})
-
-it('keeps the previous dashboard until a restart succeeds', async () => {
-  // Fail the first restart and return a new run on retry.
-  const client = new QueryClient()
-  const request = Promise.withResolvers<DashboardSnapshotFragment>()
-  const next = { ...run, id: 'two' }
+it('displays the active run and forwards its ID and restart state', () => {
+  // A run is already active when the page opens.
+  const simulation = { id: 'one', inventory: [], orders: [] }
+  const active = { ...idle, simulation }
   const props = () => vi.mocked(Dashboard).mock.calls.at(-1)![0]
-  vi.mocked(startSimulation).mockResolvedValueOnce(run).mockReturnValueOnce(request.promise).mockResolvedValueOnce(next)
-  openPage(client)
-  fireEvent.click(screen.getByText('Start'))
-  await screen.findByText('Dashboard')
+  vi.mocked(useSimulation).mockReturnValue(active)
 
-  // Restart, then reject the pending request.
-  act(() => props().onRestart())
-  await waitFor(() => expect(props().restarting).toBe(true))
-  expect(props().initial).toEqual(run)
-  request.reject(Error())
+  // Opening the page leaves the run untouched until Restart is requested.
+  const page = render(createElement(App))
+  expect(props().simulation).toEqual(simulation)
+  expect(idle.updateSimulation).not.toHaveBeenCalled()
+  props().onRestart()
 
-  // The previous dashboard remains mounted and can retry.
-  await waitFor(() => expect(props().restartFailed).toBe(true))
-  expect(screen.getByText('Dashboard')).toBeTruthy()
-  expect(props().initial).toEqual(run)
+  // Keep rendering the dashboard while restarting and after a failure.
+  expect(idle.updateSimulation).toHaveBeenCalledExactlyOnceWith(simulation.id)
+  vi.mocked(useSimulation).mockReturnValue({ ...active, isUpdatingSimulation: true })
+  page.rerender(createElement(App))
+  expect(props().restarting).toBe(true)
+
+  vi.mocked(useSimulation).mockReturnValue({ ...active, isUpdateSimulationError: true })
+  page.rerender(createElement(App))
+  expect(props().restartFailed).toBe(true)
   expect(props().restarting).toBe(false)
-
-  // A successful retry seeds the new cache and clears the error.
-  act(() => props().onRestart())
-  await waitFor(() => expect(props().initial).toEqual(next))
-  expect(client.getQueryData(['simulation', next.id])).toEqual(next)
-  expect(props().restartFailed).toBe(false)
+  expect(props().simulation).toEqual(simulation)
 })

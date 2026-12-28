@@ -1,7 +1,6 @@
 fragment DashboardSnapshot on Simulation {
   id
-  intakeStatus
-  orders {
+  orders(limit: 100) {
     ...OrderSummary
   }
   inventory {
@@ -22,12 +21,6 @@ mutation StartSimulation {
   }
 }
 
-query GetSimulation($id: ID!) {
-  simulation(id: $id) {
-    ...DashboardSnapshot
-  }
-}
-
 fragment OrderSummary on Order {
   id
   confirmedAt
@@ -35,18 +28,14 @@ fragment OrderSummary on Order {
   totalCents
 }
 
-query GetCustomerIds {
-  customerIds
-}
-
-mutation Purchase($input: PurchaseInput!) {
-  purchase(input: $input) {
-    id
+query CurrentSimulation {
+  currentSimulation {
+    ...DashboardSnapshot
   }
 }
 
-mutation CloseSimulation($simulationId: ID!) {
-  closeSimulation(simulationId: $simulationId) {
+mutation RestartSimulation($simulationId: ID!) {
+  restartSimulation(simulationId: $simulationId) {
     ...DashboardSnapshot
   }
 }

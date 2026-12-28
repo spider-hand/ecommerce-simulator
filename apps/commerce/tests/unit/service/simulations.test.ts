@@ -7,7 +7,10 @@ const run = { id: 'run-1', startedAt: new Date(), closedAt: null }
 
 function service(overrides: Partial<SimulationRepository>) {
   return simulationService({
+    current: async () => undefined,
+    restock: async () => {},
     tryStart: async () => run,
+    restart: async () => run,
     find: async () => undefined,
     closeOpen: async () => undefined,
     inventory: async () => [],

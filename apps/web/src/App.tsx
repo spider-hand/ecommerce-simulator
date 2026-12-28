@@ -1,44 +1,41 @@
-import { useState } from 'react'
-import type { DashboardSnapshotFragment } from './api-client/commerce/graphql/operations.generated'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Dashboard } from './components/Dashboard'
 import { Header } from './components/Header'
-import { startSimulation } from './api-client/commerce/graphql/simulation'
+import { useSimulation } from './hooks/useSimulation'
 
 export function App() {
-  const client = useQueryClient()
-  const [current, setCurrent] = useState<DashboardSnapshotFragment>()
-
-  const start = useMutation({
-    mutationFn: startSimulation,
-    networkMode: 'always',
-    onSuccess: run => {
-      client.setQueryData(['simulation', run.id], run)
-      setCurrent(run)
-    },
-  })
+  const {
+    simulation,
+    isGetSimulationError,
+    updateSimulation,
+    isUpdatingSimulation,
+    isUpdateSimulationError,
+  } = useSimulation()
 
   return (
     <main>
-      {!current && <Header />}
+      {!simulation && <Header />}
 
-      {current ? (
+      {isGetSimulationError && <p role="alert">Check Commerce and PostgreSQL. Retrying automatically.</p>}
+
+      {simulation === undefined ? (
+        <p role="status">Checking store…</p>
+      ) : simulation ? (
         <Dashboard
-          key={current.id}
-          initial={current}
-          onRestart={() => start.mutate()}
-          restarting={start.isPending}
-          restartFailed={start.isError}
+          key={simulation.id}
+          simulation={simulation}
+          onRestart={() => updateSimulation(simulation.id)}
+          restarting={isUpdatingSimulation}
+          restartFailed={isUpdateSimulationError}
         />
       ) : (
         <section className="intro">
           <div>
             <h2>Store inventory</h2>
             <p>Start a simulation to track stock and orders.</p>
-            <button disabled={start.isPending} onClick={() => start.mutate()}>
-              {start.isPending ? 'Starting…' : 'Start'}
+            <button disabled={isUpdatingSimulation} onClick={() => updateSimulation(null)}>
+              {isUpdatingSimulation ? 'Starting…' : 'Start'}
             </button>
-            {start.isError && (
+            {isUpdateSimulationError && (
               <p role="alert">Could not start. Check Commerce and PostgreSQL, then try again.</p>
             )}
           </div>

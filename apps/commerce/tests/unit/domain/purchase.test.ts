@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest'
-import { generatePurchase, nextPurchaseDelayMs } from '../../../src/utils/purchase'
+import assert from 'node:assert/strict'
+import { it } from 'node:test'
+import { generatePurchase, nextPurchaseDelayMs } from '../../../src/domain/purchase.ts'
 
 const stock = (id: string, quantity: number) => ({ product: { id }, quantity })
 const customers = ['alice', 'bob']
@@ -13,7 +14,7 @@ it('selects one unit of the first available product at the lower bound', () => {
   const purchase = generatePurchase(customers, inventory, () => 0)
 
   // Skip the empty stock and choose the first customer.
-  expect(purchase).toEqual({ customerId: 'alice', items: [{ productId: 'monitor', quantity: 1 }] })
+  assert.deepEqual(purchase, { customerId: 'alice', items: [{ productId: 'monitor', quantity: 1 }] })
 })
 
 it('selects at most three distinct products without changing the inventory', () => {
@@ -24,7 +25,7 @@ it('selects at most three distinct products without changing the inventory', () 
   const purchase = generatePurchase(customers, inventory, highest)
 
   // Limit each line to five units or the remaining stock.
-  expect(purchase).toEqual({
+  assert.deepEqual(purchase, {
     customerId: 'bob',
     items: [
       { productId: 'd', quantity: 5 },
@@ -42,9 +43,9 @@ it('keeps buying until the last unit is gone', () => {
   const last = generatePurchase(customers, inventory, highest)
   const soldOut = generatePurchase(customers, [stock('a', 0), stock('b', 0)])
 
-  // Return a single line, then signal completion.
-  expect(last?.items).toEqual([{ productId: 'b', quantity: 1 }])
-  expect(soldOut).toBeNull()
+  // Return a single line, then skip purchases until restocked.
+  assert.deepEqual(last?.items, [{ productId: 'b', quantity: 1 }])
+  assert.equal(soldOut, null)
 })
 
 it('distinguishes a missing customer pool from sold-out inventory', () => {
@@ -55,7 +56,7 @@ it('distinguishes a missing customer pool from sold-out inventory', () => {
   const generate = () => generatePurchase([], inventory)
 
   // Report the missing data instead of ending the run.
-  expect(generate).toThrow('No customers available')
+  assert.throws(generate, /No customers available/)
 })
 
 it('draws delays between purchases in milliseconds', () => {
@@ -66,5 +67,5 @@ it('draws delays between purchases in milliseconds', () => {
   const delays = samples.map(value => nextPurchaseDelayMs(() => value))
 
   // Include both boundaries.
-  expect(delays).toEqual([200, 350, 500])
+  assert.deepEqual(delays, [200, 350, 500])
 })

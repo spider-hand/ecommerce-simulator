@@ -16,7 +16,7 @@ it('shows a waiting message before any orders arrive', () => {
   expect(screen.getByText('Waiting for the first order')).toBeTruthy()
 })
 
-it('shows the order count, time, customer and total in a read-only list', () => {
+it('shows the time, customer and total in a read-only list', () => {
   // Supply two orders for the same customer.
   const order = { id: 'a', customerName: 'Ari', confirmedAt: '2026-01-01T01:02:03Z', totalCents: 1050 }
 
@@ -26,7 +26,6 @@ it('shows the order count, time, customer and total in a read-only list', () => 
   // Each order has its own row without a selection control.
   const rows = screen.getAllByRole('listitem')
   expect(rows).toHaveLength(2)
-  expect(screen.getByText('2')).toBeTruthy()
   expect(screen.queryByRole('button')).toBeNull()
   expect(rows[0].textContent).toContain(new Date(order.confirmedAt).toLocaleTimeString('en-GB'))
   expect(rows[0].textContent).toContain('Ari')

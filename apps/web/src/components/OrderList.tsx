@@ -25,10 +25,7 @@ export function OrderList({ orders }: Props) {
 
   return (
     <section className="panel" aria-label="Live orders">
-      <div className="panel-title">
-        <h2>Live orders</h2>
-        <span>{orders.length}</span>
-      </div>
+      <h2 className="panel-title">Live orders</h2>
 
       <ol className="orders" ref={list}>
         {orders.length === 0 && <li className="empty">Waiting for the first order</li>}

@@ -2,20 +2,19 @@ import { createElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getSimulation } from '../../../src/api-client/commerce/graphql/simulation'
+import { currentSimulation, restartSimulation, startSimulation } from '../../../src/api-client/commerce/graphql/simulation'
 import type { DashboardSnapshotFragment } from '../../../src/api-client/commerce/graphql/operations.generated'
 import { useSimulation } from '../../../src/hooks/useSimulation'
 
 vi.mock('../../../src/api-client/commerce/graphql/simulation')
 
-const run: DashboardSnapshotFragment = { id: 'first', intakeStatus: 'OPEN', inventory: [], orders: [] }
+const run: DashboardSnapshotFragment = { id: 'first', inventory: [], orders: [] }
 
 function observe() {
   vi.useFakeTimers()
   const client = new QueryClient()
 
   return renderHook(useSimulation, {
-    initialProps: run,
     wrapper: ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children),
   })
 }
@@ -30,40 +29,87 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-it('uses the start response for one second and separates runs by ID', async () => {
-  // Return a closed snapshot for the first simulation.
-  const orders = [{ id: 'a', customerName: 'Ari', confirmedAt: '2026-01-01T00:00:00Z', totalCents: 100 }]
-  vi.mocked(getSimulation).mockResolvedValue({ ...run, orders, intakeStatus: 'CLOSED' })
-  const { result, rerender } = observe()
+it('observes a run started and restarted in another tab', async () => {
+  // The server starts idle, then reports two successive IDs.
+  const next = { ...run, id: 'next' }
+  vi.mocked(currentSimulation).mockResolvedValueOnce(null).mockResolvedValueOnce(run).mockResolvedValue(next)
 
-  // Poll once and switch to a new open run.
-  expect(result.current.simulation.orders).toEqual([])
-  await advance(999)
-  expect(getSimulation).not.toHaveBeenCalled()
+  // Open the page and poll twice.
+  const { result } = observe()
   await advance(10)
-  expect(result.current.simulation.intakeStatus).toBe('CLOSED')
-  expect(result.current.simulation.orders).toEqual(orders)
-  rerender({ ...run, id: 'next' })
+  expect(result.current.simulation).toBeNull()
+  await advance(1000)
+  expect(result.current.simulation).toEqual(run)
+  await advance(1000)
 
-  // The previous closed state must not leak into the new run.
-  expect(result.current.simulation).toEqual({ ...run, id: 'next' })
-  expect(getSimulation).toHaveBeenCalledTimes(1)
+  // The new run replaces the previous snapshot.
+  expect(result.current.simulation).toEqual(next)
 })
 
-it('keeps the last successful snapshot on failure, recovers and stops when closed', async () => {
-  // Reject the first poll and succeed on the next one.
-  vi.mocked(getSimulation).mockRejectedValueOnce(Error()).mockResolvedValue({ ...run, intakeStatus: 'CLOSED' })
-  const { result } = observe()
+it('keeps the last snapshot on failure and recovers on the next poll', async () => {
+  // Reject only the first refresh.
+  vi.mocked(currentSimulation).mockResolvedValueOnce(run).mockRejectedValueOnce(Error()).mockResolvedValue(run)
 
-  // Simulate one failed refresh.
+  // Wait for a failed poll.
+  const { result } = observe()
   await advance(1010)
 
-  // Retain the snapshot, then resume automatically until closure.
+  // Retain the snapshot and clear the error on recovery.
   expect(result.current.isGetSimulationError).toBe(true)
   expect(result.current.simulation).toEqual(run)
 
-  await advance(4000)
+  await advance(1000)
   expect(result.current.isGetSimulationError).toBe(false)
-  expect(result.current.simulation.intakeStatus).toBe('CLOSED')
-  expect(getSimulation).toHaveBeenCalledTimes(2)
+})
+
+it('starts an idle store and replaces the cached run on restart', async () => {
+  // Keep the next refresh pending while Restart completes.
+  const next = { ...run, id: 'next' }
+  const refresh = Promise.withResolvers<DashboardSnapshotFragment>()
+  vi.mocked(currentSimulation).mockResolvedValueOnce(null).mockReturnValueOnce(refresh.promise)
+  vi.mocked(startSimulation).mockResolvedValueOnce(run)
+  vi.mocked(restartSimulation).mockResolvedValueOnce(next)
+  const { result } = observe()
+  await advance(10)
+
+  // Start the store, then restart during the first refresh.
+  act(() => result.current.updateSimulation(null))
+  await advance(10)
+  expect(startSimulation).toHaveBeenCalledTimes(1)
+  expect(result.current.simulation).toEqual(run)
+  await advance(1000)
+  act(() => result.current.updateSimulation(run.id))
+  await advance(10)
+
+  // The old response cannot overwrite the replacement.
+  expect(restartSimulation).toHaveBeenCalledWith(run.id)
+  expect(currentSimulation).toHaveBeenCalledTimes(2)
+  refresh.resolve(run)
+  await advance(10)
+  expect(result.current.simulation).toEqual(next)
+})
+
+it('only reports a failed restart for the run that requested it', async () => {
+  // A second tab will replace the run on the next refresh.
+  const next = { ...run, id: 'next' }
+  const request = Promise.withResolvers<DashboardSnapshotFragment>()
+  vi.mocked(currentSimulation).mockResolvedValueOnce(run).mockResolvedValueOnce(next)
+  vi.mocked(restartSimulation).mockReturnValueOnce(request.promise)
+  const { result } = observe()
+  await advance(10)
+
+  // Reject the pending restart.
+  act(() => result.current.updateSimulation(run.id))
+  await advance(10)
+  expect(result.current.isUpdatingSimulation).toBe(true)
+  request.reject(Error())
+  await advance(10)
+
+  // Keep the original snapshot and clear the warning when the ID changes.
+  expect(result.current.isUpdatingSimulation).toBe(false)
+  expect(result.current.isUpdateSimulationError).toBe(true)
+  expect(result.current.simulation).toEqual(run)
+  await advance(1000)
+  expect(result.current.simulation).toEqual(next)
+  expect(result.current.isUpdateSimulationError).toBe(false)
 })

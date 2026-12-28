@@ -14,12 +14,15 @@ function requireSimulation(run: Simulation | undefined) {
 export function simulationResolvers(simulations: SimulationService) {
   return {
     Query: {
+      currentSimulation: () => simulations.current(),
       simulation: async (_: unknown, { id }: { id: string }) =>
         requireSimulation(await simulations.find(id)),
     },
 
     Mutation: {
       startSimulation: () => simulations.start(),
+      restartSimulation: async (_: unknown, { simulationId }: { simulationId: string }) =>
+        requireSimulation(await simulations.restart(simulationId)),
       closeSimulation: async (_: unknown, { simulationId }: { simulationId: string }) =>
         requireSimulation(await simulations.close(simulationId)),
     },
