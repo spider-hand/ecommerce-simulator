@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { OrderSummaryFragment } from '../api-client/commerce/graphql/operations.generated'
+import type { DashboardSnapshotFragment } from '../api-client/commerce/graphql/operations.generated'
 import { formatUsd } from '../utils/formatUsd'
 
-type Props = {
-  orders: OrderSummaryFragment[]
-}
+type Props = Pick<DashboardSnapshotFragment, 'orders' | 'inventory'>
 
-export function OrderList({ orders }: Props) {
+export function OrderList({ orders, inventory }: Props) {
+  const products = new Map(inventory.map(({ product }) => [product.id, product]))
+
+
   const list = useRef<HTMLOListElement>(null)
   const previousFirst = useRef<Element | null>(null)
 
@@ -32,8 +33,20 @@ export function OrderList({ orders }: Props) {
         {orders.map(order => (
           <li key={order.id}>
             <time dateTime={order.confirmedAt}>{new Date(order.confirmedAt).toLocaleTimeString('en-GB')}</time>
-            <span>{order.customerName}</span>
             <b>{formatUsd(order.totalCents)}</b>
+
+            <div className="order-items">
+              {order.items.map(({ productId, quantity }) => {
+                const product = products.get(productId)
+
+                return (
+                  <span key={productId}>
+                    {product && <img src={product.iconPath} alt="" width="28" height="28" />}
+                    {product?.name ?? productId} <strong>×{quantity}</strong>
+                  </span>
+                )
+              })}
+            </div>
           </li>
         ))}
       </ol>

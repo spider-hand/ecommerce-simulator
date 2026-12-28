@@ -33,21 +33,22 @@ it('updates inventory and shows purchases newest first', async () => {
 
   async function buy(customerId: string, productId: string, quantity: number) {
     const input = { simulationId, customerId, requestKey: customerId, items: [{ productId, quantity }] }
-    const order = await purchase(input)
+    await purchase(input)
 
-    await orders.findByText(order.customerName, {}, { timeout: 4000 })
-
-    return order
+    await orders.findByText(`×${quantity}`, {}, { timeout: 4000 })
   }
 
   // Submit three purchases across polling intervals.
-  const a = await buy('customer-001', 'keyboard', 1)
-  const b = await buy('customer-002', 'monitor', 2)
-  const c = await buy('customer-003', 'mouse', 3)
+  await buy('customer-001', 'keyboard', 1)
+  await buy('customer-002', 'monitor', 2)
+  await buy('customer-003', 'mouse', 3)
 
   // Display the latest order first and deduct all three mice.
   const rows = orders.getAllByRole('listitem')
-  expect(rows.map(row => row.querySelector('span')?.textContent)).toEqual([c.customerName, b.customerName, a.customerName])
+  expect(rows).toHaveLength(3)
+  expect(rows[0].textContent).toContain('Mouse ×3')
+  expect(rows[1].textContent).toContain('Monitor ×2')
+  expect(rows[2].textContent).toContain('Keyboard ×1')
   expect(rows[0].textContent).toContain('$87.00')
   expect(screen.getByRole('meter', { name: 'Mouse stock' }).getAttribute('value')).toBe('197')
 

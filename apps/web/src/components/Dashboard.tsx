@@ -26,12 +26,12 @@ export function Dashboard({ simulation, onRestart, restarting, restartFailed }: 
       )}
 
       <div className="dashboard">
-        <section className="inventory">
-          <h2>Inventory</h2>
+        <section className="panel inventory">
+          <h2 className="panel-title">Inventory</h2>
           <Inventory items={simulation.inventory} />
         </section>
 
-        <OrderList orders={simulation.orders} />
+        <OrderList orders={simulation.orders} inventory={simulation.inventory} />
         <CumulativeSales simulationId={simulation.id} />
       </div>
     </>

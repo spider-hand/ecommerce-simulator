@@ -216,13 +216,29 @@ meter::-moz-meter-bar { background: var(--teal); }
 
 .orders li:not(.empty) {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 16px;
-  padding: 12px 8px;
-  border-bottom: 1px solid var(--hairline-soft);
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hairline);
 }
 
+.orders time { color: var(--muted); }
 .orders b { font-weight: 600; }
+
+.order-items {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+}
+
+.order-items span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.order-items img { object-fit: contain; }
 
 .sales {
   grid-column: 1 / -1;
@@ -267,6 +283,18 @@ meter::-moz-meter-bar { background: var(--teal); }
 
   .inventory li { padding-block: 6px; }
   .sales { padding-block: 8px; }
+}
+
+@media (width < 900px) {
+  .dashboard .panel { padding: 16px; }
+
+  .inventory li {
+    grid-template-columns: 40px 1fr auto;
+    column-gap: 8px;
+    padding-inline: 10px;
+  }
+
+  .inventory img { width: 40px; height: 40px; }
 }
 
 @media (width < 768px) {

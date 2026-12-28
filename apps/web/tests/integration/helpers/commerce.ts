@@ -6,8 +6,8 @@ export async function purchase(input: {
   requestKey: string
   items: { productId: string; quantity: number }[]
 }) {
-  const result = await client.request<{ purchase: { id: string; customerName: string } }>(
-    'mutation Buy($input: PurchaseInput!) { purchase(input: $input) { id customerName } }',
+  const result = await client.request<{ purchase: { id: string } }>(
+    'mutation Buy($input: PurchaseInput!) { purchase(input: $input) { id } }',
     { input },
   )
 

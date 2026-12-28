@@ -24,7 +24,10 @@ mutation StartSimulation {
 fragment OrderSummary on Order {
   id
   confirmedAt
-  customerName
+  items {
+    productId
+    quantity
+  }
   totalCents
 }
 
