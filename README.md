@@ -16,6 +16,27 @@ flowchart TD
     Flink --> ADB
 ```
 
+### Real-time Analytics
+
+```mermaid
+sequenceDiagram
+    participant Kafka
+    participant Flink
+    participant Analytics
+    participant Dashboard
+
+    Kafka->>Flink: Order at 12:00:00
+    Dashboard->>Analytics: Poll
+    Analytics-->>Dashboard: Previous results
+
+    Kafka->>Flink: Order at 12:00:02.100
+    Note over Flink: Watermark passes 12:00:01
+    Flink->>Analytics: Save sales totals
+
+    Dashboard->>Analytics: Poll
+    Analytics-->>Dashboard: Updated results
+```
+
 ## Tech Stack
 
 | Component | Technology |
