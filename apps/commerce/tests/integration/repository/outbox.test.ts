@@ -76,4 +76,42 @@ test('only unpublished orders remain pending in the outbox', async t => {
   const [published] = await db.select().from(outbox).orderBy(outbox.createdAt)
 
   assert.ok(published.publishedAt instanceof Date)
+
+  // Publishing the remaining event should leave the queue empty.
+  await repository.markPublished(newer.orderId)
+
+  assert.deepEqual(await repository.listPending(), [])
+
+  await t.test('reads old events with identical timestamps in bounded order ID batches', async () => {
+    // Insert the backlog in arbitrary order with a shared creation time.
+    const ids = Array.from({ length: 250 }, () => randomUUID())
+    const createdAt = new Date(Date.now() - 90_000)
+
+    await db.insert(orders).values(ids.map(id => ({
+      id, simulationId: example.simulationId, customerId: 'customer-001',
+      requestKey: id, confirmedAt: createdAt, totalCents: example.totalCents,
+    })))
+
+    await db.insert(outbox).values(ids.map(orderId => ({
+      orderId, createdAt, payload: { ...example, orderId, confirmedAt: createdAt.toISOString() },
+    })))
+
+    // Read from the first pending row after each batch is published.
+    const delivered: string[] = []
+
+    for (const size of [100, 100, 50]) {
+      const batch = await repository.listPending()
+
+      assert.equal(batch.length, size)
+
+      for (const row of batch) {
+        await repository.markPublished(row.orderId)
+        delivered.push(row.orderId)
+      }
+    }
+
+    // Ties must not cause skipped or repeated deliveries.
+    assert.deepEqual(delivered, ids.sort())
+    assert.deepEqual(await repository.listPending(), [])
+  })
 })

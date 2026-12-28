@@ -1,5 +1,5 @@
 import type { KafkaJS } from '@confluentinc/kafka-javascript'
-import type { outboxRepository } from '../repository/outbox.ts'
+import { OUTBOX_BATCH_SIZE, type outboxRepository } from '../repository/outbox.ts'
 import { publishOrderCreated } from './order-producer.ts'
 
 const POLL_INTERVAL_MS = 1000
@@ -15,25 +15,31 @@ export function startOutboxRelay(
   let timer: NodeJS.Timeout | undefined
   let stopped = false
 
+  async function connectProducer() {
+    const client = createProducer()
+
+    await client.connect()
+
+    return client
+  }
+
   async function poll() {
     try {
-      const events = await outbox.listPending()
+      while (!stopped) {
+        const events = await outbox.listPending()
 
-      for (const event of events) {
-        if (stopped) return
+        for (const event of events) {
+          if (stopped) return
 
-        // Only a successfully connected producer can be reused across polls.
-        if (!producer) {
-          const client = createProducer()
-
-          await client.connect()
-          producer = client
+          producer ??= await connectProducer()
 
           if (stopped) return
+
+          await publishOrderCreated(producer, event)
+          await outbox.markPublished(event.orderId)
         }
 
-        await publishOrderCreated(producer, event)
-        await outbox.markPublished(event.orderId)
+        if (events.length < OUTBOX_BATCH_SIZE) break
       }
     } catch (error) {
       // Leave this row and all later rows pending for the next poll.

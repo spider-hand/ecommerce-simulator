@@ -12,7 +12,7 @@ function setup(t: TestContext, ...ids: string[]) {
   }))
   const published = new Set<string>()
   const outbox = {
-    listPending: t.mock.fn(async () => pending.filter(row => !published.has(row.orderId))),
+    listPending: t.mock.fn(async () => pending.filter(row => !published.has(row.orderId)).slice(0, 100)),
     markPublished: t.mock.fn(async (id: string) => { published.add(id) }),
   }
 
@@ -28,6 +28,32 @@ function setup(t: TestContext, ...ids: string[]) {
 
   return { outbox, producer, createProducer, onError, start, sentKeys, published }
 }
+
+test('drains full batches immediately and waits after a partial or empty batch', async t => {
+  // Include an exact multiple so the last full batch requires an empty read.
+  for (const count of [200, 250]) {
+    await t.test(String(count) + ' pending orders', async t => {
+      const ids = Array.from({ length: count }, (_, i) => String(i))
+      const { outbox, start, sentKeys } = setup(t, ...ids)
+
+      // Let all deliveries finish without advancing the polling clock.
+      const stop = start()
+      t.after(stop)
+
+      await setImmediate()
+
+      // The third read returns zero or fifty rows. Both resume normal polling.
+      assert.deepEqual(sentKeys(), ids)
+      assert.equal(outbox.listPending.mock.callCount(), 3)
+
+      t.mock.timers.tick(999)
+      assert.equal(outbox.listPending.mock.callCount(), 3)
+
+      t.mock.timers.tick(1)
+      assert.equal(outbox.listPending.mock.callCount(), 4)
+    })
+  }
+})
 
 test('polls one second after completion and never overlaps a pending delivery', async t => {
   // Hold Kafka's response while advancing the clock.
