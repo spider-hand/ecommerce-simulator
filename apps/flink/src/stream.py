@@ -19,22 +19,26 @@ class DeduplicateOrders(KeyedProcessFunction):
         self.seen = runtime_context.get_state(ValueStateDescriptor("seen", Types.BOOLEAN()))
 
     def process_element(self, value, ctx):
-        if not self.seen.value():
-            self.seen.update(True)
+        # Keep the key until the longest window can no longer accept corrections.
+        expires_at = ctx.timestamp() + RANKING_WINDOW_MS + ALLOWED_LATENESS_MS
+        timers = ctx.timer_service()
 
-            yield value
+        if timers.current_watermark() >= expires_at or self.seen.value():
+            return
+
+        self.seen.update(True)
+        timers.register_event_time_timer(expires_at)
+
+        yield value
+
+    def on_timer(self, timestamp, ctx):
+        self.seen.clear()
+
+        return ()  # PyFlink expects an iterable even when the timer emits no orders.
 
 
 def order_key(order):
     return order["simulationId"].lower(), order["orderId"].lower()
-
-
-def confirmed_orders(messages):
-    orders = messages.flat_map(valid_orders)
-
-    return orders.key_by(order_key, key_type=Types.TUPLE([Types.STRING(), Types.STRING()])).process(
-        DeduplicateOrders()
-    )
 
 
 class ConfirmationTimestamp(TimestampAssigner):
@@ -45,9 +49,13 @@ class ConfirmationTimestamp(TimestampAssigner):
         return (confirmed_at - epoch) // timedelta(milliseconds=1)
 
 
-def assign_order_time(orders):
+def confirmed_orders(messages):
     strategy = WatermarkStrategy.for_bounded_out_of_orderness(
         Duration.of_millis(WATERMARK_DELAY_MS)
     ).with_timestamp_assigner(ConfirmationTimestamp())
 
-    return orders.assign_timestamps_and_watermarks(strategy)
+    orders = messages.flat_map(valid_orders).assign_timestamps_and_watermarks(strategy)
+
+    return orders.key_by(order_key, key_type=Types.TUPLE([Types.STRING(), Types.STRING()])).process(
+        DeduplicateOrders()
+    )

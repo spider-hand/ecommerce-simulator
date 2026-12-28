@@ -4,7 +4,7 @@ from pyflink.common import Types
 from pyflink.datastream import StreamExecutionEnvironment
 
 from sales import sales_history
-from stream import assign_order_time, confirmed_orders
+from stream import confirmed_orders
 
 
 def test_sales_by_confirmation_second_and_simulation(order):
@@ -30,7 +30,7 @@ def test_sales_by_confirmation_second_and_simulation(order):
     env = StreamExecutionEnvironment.get_execution_environment()
     env.set_parallelism(1)
     messages = env.from_collection([json.dumps(event) for event in events], type_info=Types.STRING())
-    results = sales_history(assign_order_time(confirmed_orders(messages)))
+    results = sales_history(confirmed_orders(messages))
 
     with results.execute_and_collect() as rows:
         actual = sorted(tuple(row) for row in rows)

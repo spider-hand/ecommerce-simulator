@@ -8,6 +8,7 @@ from stream import confirmed_orders
 
 def test_first_valid_order_per_simulation_keeps_its_confirmation_time(order):
     # Feed a finite stream through the same operators as the Kafka job.
+    order = order | {"confirmedAt": "1970-01-01T00:00:30.000Z"}
     second = order | {
         "orderId": "a1b2c3d4-5678-4abc-8def-123456789013",
         "confirmedAt": "1970-01-01T00:00:30.125Z",

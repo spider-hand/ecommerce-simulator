@@ -4,7 +4,7 @@ from pyflink.common import Types
 from pyflink.datastream import StreamExecutionEnvironment
 
 from product_sales import product_sales
-from stream import assign_order_time, confirmed_orders
+from stream import confirmed_orders
 
 
 def test_sliding_windows_count_units_by_product_and_simulation(order):
@@ -34,7 +34,7 @@ def test_sliding_windows_count_units_by_product_and_simulation(order):
     env = StreamExecutionEnvironment.get_execution_environment()
     env.set_parallelism(1)
     messages = env.from_collection([json.dumps(event) for event in events], type_info=Types.STRING())
-    results = product_sales(assign_order_time(confirmed_orders(messages)))
+    results = product_sales(confirmed_orders(messages))
 
     with results.execute_and_collect() as rows:
         windows = {(run, end): json.loads(counts) for run, end, counts in rows}
@@ -62,7 +62,7 @@ def test_ranking_skips_empty_windows_and_resumes_with_new_sales(order):
     env = StreamExecutionEnvironment.get_execution_environment()
     env.set_parallelism(1)
     messages = env.from_collection([json.dumps(first), json.dumps(later)], type_info=Types.STRING())
-    results = product_sales(assign_order_time(confirmed_orders(messages)))
+    results = product_sales(confirmed_orders(messages))
 
     with results.execute_and_collect() as rows:
         rankings = {end: json.loads(counts) for _, end, counts in rows}
