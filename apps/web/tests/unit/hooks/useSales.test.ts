@@ -49,6 +49,49 @@ it('requests revenue from the configured port and cancels on unmount', async () 
   expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true)
 })
 
+it.each([
+  { name: 'revenue', hook: useRevenueBySecond, interval: 5000, error: 'isGetRevenueError' },
+  { name: 'ranking', hook: useBestSellers, interval: 1000, error: 'isGetBestSellersError' },
+])('aborts a stalled $name request after five seconds and resumes polling', async ({ hook, interval, error }) => {
+  // Drive the native timeout with Vitest's clock.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+    const controller = new AbortController()
+
+    setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), ms)
+
+    return controller.signal
+  })
+
+  // Leave the first HTTP request pending until its signal aborts.
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockImplementationOnce((_, init) => new Promise((_, reject) => {
+      const signal = init!.signal!
+
+      signal.addEventListener('abort', () => reject(signal.reason))
+    }))
+    .mockResolvedValueOnce(Response.json([]))
+
+  vi.stubGlobal('fetch', fetch)
+
+  // Polling must not interrupt the request before its deadline.
+  const { result } = observe<unknown>(hook)
+  await advance(4999)
+
+  const signal = fetch.mock.calls[0][1]?.signal
+
+  expect(signal?.aborted).toBe(false)
+  expect(fetch).toHaveBeenCalledTimes(1)
+
+  // The timeout reports an error and the next scheduled request clears it.
+  await advance(2)
+  expect(signal?.reason?.name).toBe('TimeoutError')
+  expect(result.current).toHaveProperty(error, true)
+
+  await advance(interval)
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(result.current).toHaveProperty(error, false)
+})
+
 it('polls pending revenue every five seconds and retains the last result until recovery', async () => {
   // Provide a pending result, a populated result, an outage and a recovery.
   const updated = [
