@@ -1,8 +1,6 @@
 # ecommerce-simulator
 
-[Project goals](GOAL.md)
-
-A local store simulator for tracking orders, inventory, and sales in real time.
+A store simulator for tracking orders, inventory, and sales in real time.
 
 ## Architecture
 
